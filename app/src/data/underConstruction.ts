@@ -230,4 +230,19 @@ export const underConstruction: UnderConstructionNode[] = [
     },
     link: 'https://www.genesisenergy.co.nz/about/news/genesis-gives-green-light-to-125-million-leeston-solar-farm',
   },
+  {
+    name: 'Mt Munro',
+    fuel: 'Wind',
+    operator: 'Meridian Energy',
+    status: 'Committed',
+    capacityMW: 84,
+    yearlyGenerationGWh: 339,
+    openBy: '2029-12-31',
+    costMillionDollars: 367,
+    location: {
+      lat: -40.695,
+      long: 175.688,
+    },
+    link: 'https://www.meridianenergy.co.nz/public/Investors/Reports-and-presentations/Investor-presentations/2026/Mt-Munro-Wind-Farm-Investment-Decision.pdf',
+  },
 ]
