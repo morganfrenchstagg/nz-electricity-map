@@ -245,4 +245,16 @@ export const underConstruction: UnderConstructionNode[] = [
     },
     link: 'https://www.meridianenergy.co.nz/public/Investors/Reports-and-presentations/Investor-presentations/2026/Mt-Munro-Wind-Farm-Investment-Decision.pdf',
   },
+  {
+    name: 'Waitoki',
+    fuel: 'Solar',
+    operator: 'Kenny Energy',
+    status: 'Under Construction',
+    capacityMWp: 34,
+    location: {
+      lat: -36.6591818,
+      long: 174.5590097,
+    },
+    link: 'https://kiwisolar.co.nz/projects/waitoki',
+  },
 ]
