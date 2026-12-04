@@ -1,6 +1,6 @@
 import type { Generator, HvdcData, RecentData, Substation } from './types'
 import { nzLocalMs, nzNowMs, todayNZ } from './utils/time'
-import { appendRecent, refetchSince } from './utils/recentDispatch'
+import { appendToDay, refetchSince } from './utils/liveDay'
 
 // Every API request belongs here. Freshness follows each response's max-age, so
 // this cache agrees with the browser's HTTP cache instead of keeping its own
@@ -127,9 +127,9 @@ function lastJson<T>(path: string): T | undefined {
   return cache.get(path)?.value as T | undefined
 }
 
-// dispatch/recent is sent with a 5-second max-age, but nothing new can arrive
-// until an interval after its newest row. The API publishes each interval a
-// few minutes late, so after that it's checked again once a minute.
+// Nothing new can arrive for today's live day until an interval after its
+// newest row. The API publishes each interval a few minutes late, so after
+// that it's checked again once a minute, as is a day with none yet.
 function untilNextDispatch(data: RecentData): number {
   const newest = data.data[data.data.length - 1]
   const due = newest ? nzLocalMs(newest[0] as string) + DISPATCH_INTERVAL_MS - nzNowMs() : 0
@@ -144,24 +144,34 @@ export function peekDefinitions(): DefinitionsResponse | undefined {
   return lastJson('definitions')
 }
 
-// Once the recent intervals are held, only the newest few are fetched again
-// along with any new ones, rather than all 3 days (see refetchSince). If the
-// nodes have changed it's all fetched again, as the held rows' columns no
-// longer line up (see appendRecent).
-async function loadRecentDispatch(held: RecentData | undefined): Promise<{ value: RecentData; maxAgeMs: number }> {
+// Today's live day until its first interval lands, which the API 404s for
+const emptyDay = (): RecentData => ({ series: [], data: [], pricing: [] })
+
+// Today's live day, which gains an interval every 5 minutes. Once some of it is
+// held, only the newest few intervals are fetched again along with any new ones
+// (see refetchSince), after their time of day, as the date is in the path. The
+// whole day is fetched with nothing held, or again when its nodes have changed,
+// as the held rows' columns no longer line up (see appendToDay).
+async function loadLiveDay(
+  day: string,
+  held: RecentData | undefined,
+): Promise<{ value: RecentData; maxAgeMs: number }> {
+  const path = `dispatch/${day}`
   const since = held && refetchSince(held)
-  if (!held || !since) return getJson('dispatch/recent')
-  const added = await getJson<RecentData>(`dispatch/recent?since=${encodeURIComponent(since)}`)
-  const value = appendRecent(held, added.value, since)
-  return value ? { ...added, value } : getJson('dispatch/recent')
+  if (!held || !since) return getJson(path, emptyDay())
+  const added = await getJson<RecentData>(`${path}?since=${since.slice(11)}`)
+  const value = appendToDay(held, added.value, since)
+  return value ? { ...added, value } : getJson(path, emptyDay())
 }
 
-// `day` is a "YYYY-MM-DD" date, or 'recent' for the rolling latest window.
+// `day` is a "YYYY-MM-DD" NZ date. Today's is the live dispatch so far, kept up
+// to date from its newest intervals. Every other day follows its max-age:
+// yesterday's is fetched again every few minutes while it's still live, until
+// EMI's file for it replaces it, and EMI's days are kept for a day.
 export function fetchDispatch(day: string): Promise<RecentData> {
-  return cachedJson(
-    `dispatch/${day}`,
-    day === 'recent' ? { freshFor: untilNextDispatch, load: loadRecentDispatch } : {},
-  )
+  const path = `dispatch/${day}`
+  if (day !== todayNZ()) return cachedJson(path)
+  return cachedJson(path, { freshFor: untilNextDispatch, load: (held) => loadLiveDay(day, held) })
 }
 
 export function peekDispatch(day: string): RecentData | undefined {

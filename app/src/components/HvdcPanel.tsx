@@ -60,11 +60,9 @@ export default function HvdcPanel({
     if (!hvdc) return null
     const compared = prior && priorHvdc ? { hvdc: priorHvdc, period: prior.period } : undefined
     if (aggregatePeriod) return hvdcEnergyChartOptions(hvdc, aggregatePeriod, compared)
-    // The 3d view's HVDC is only em6's last day, so it spans just that, rather
-    // than leaving two of its days blank
-    const times = dateMode.kind === 'recent' ? [] : (recentData?.data.map((row) => row[0] as string) ?? [])
+    const times = recentData?.data.map((row) => row[0] as string) ?? []
     return hvdcChartOptions(hvdc, times.length > 0 ? times : undefined, compared)
-  }, [hvdc, aggregatePeriod, recentData, dateMode, prior, priorHvdc])
+  }, [hvdc, aggregatePeriod, recentData, prior, priorHvdc])
   // What the chart's values are in, for its CSV
   const unit = useMemo(
     () => (!hvdc ? undefined : aggregatePeriod ? hvdcEnergyUnit(hvdc) : MW_UNIT),

@@ -3,6 +3,7 @@ import type { RecentData } from '../types'
 import {
   datesBetween,
   daysBetween,
+  dispatchDatesOf,
   isAggregateMode,
   isLiveMode,
   isPastMode,
@@ -10,6 +11,7 @@ import {
   MAX_RANGE_DAYS,
   periodMode,
   periodOf,
+  within,
 } from './useDispatchData'
 import { nzLocalMs } from '../utils/time'
 
@@ -33,6 +35,64 @@ describe('datesBetween', () => {
 
   it('is empty when the range ends before it starts', () => {
     expect(datesBetween('2026-10-13', '2026-10-12')).toEqual([])
+  })
+})
+
+describe('dispatchDatesOf', () => {
+  // 10pm on 26 October in NZ
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime('2026-10-26T09:00:00Z')
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("is today's for Today, and for the map under the aggregate views", () => {
+    expect(dispatchDatesOf({ kind: 'today' })).toEqual(['2026-10-26'])
+    expect(dispatchDatesOf({ kind: 'last90', aggregation: 'daily' })).toEqual(['2026-10-26'])
+    expect(dispatchDatesOf({ kind: 'all', aggregation: 'annual' })).toEqual(['2026-10-26'])
+  })
+
+  it("is the 4 days 3d's 72 hours reach into", () => {
+    expect(dispatchDatesOf({ kind: 'recent' })).toEqual(['2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26'])
+  })
+
+  it('is the day or range picked', () => {
+    expect(dispatchDatesOf({ kind: 'date', date: '2026-10-01' })).toEqual(['2026-10-01'])
+    expect(dispatchDatesOf({ kind: 'range', from: '2026-09-29', to: '2026-10-01' })).toEqual([
+      '2026-09-29',
+      '2026-09-30',
+      '2026-10-01',
+    ])
+  })
+
+  it('moves on to the next day at NZ midnight', () => {
+    vi.setSystemTime('2026-10-26T10:59:59Z')
+    expect(dispatchDatesOf({ kind: 'today' })).toEqual(['2026-10-26'])
+    vi.setSystemTime('2026-10-26T11:00:00Z')
+    expect(dispatchDatesOf({ kind: 'today' })).toEqual(['2026-10-27'])
+    expect(dispatchDatesOf({ kind: 'lastYear', aggregation: 'weekly' })).toEqual(['2026-10-27'])
+    expect(dispatchDatesOf({ kind: 'recent' })).toEqual(['2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27'])
+  })
+})
+
+describe('within', () => {
+  const day = (date: string, times: string[]) => times.map((time) => `${date}T${time}`)
+  const times = [...day('2026-10-23', ['21:55:00', '22:00:00']), ...day('2026-10-26', ['21:55:00'])]
+  const data: RecentData = {
+    series: ['ATI2201 ATI0'],
+    data: times.map((ts) => [ts, 50]),
+    pricing: times.map((ts) => [ts, 100]),
+    hvdc: { series: ['northFlow'], data: day('2026-10-23', ['21:30:00', '22:00:00']).map((ts) => [ts, 600]) },
+  }
+
+  it('keeps the rows from the time given on, and the HVDC', () => {
+    const trimmed = within(data, nzLocalMs('2026-10-23T22:00:00'))
+    expect(trimmed.data.map((row) => row[0])).toEqual(['2026-10-23T22:00:00', '2026-10-26T21:55:00'])
+    expect(trimmed.pricing.map((row) => row[0])).toEqual(['2026-10-23T22:00:00', '2026-10-26T21:55:00'])
+    expect(trimmed.hvdc?.data.map((row) => row[0])).toEqual(['2026-10-23T22:00:00'])
+    expect(trimmed.series).toBe(data.series)
   })
 })
 
