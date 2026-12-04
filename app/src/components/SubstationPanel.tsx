@@ -33,6 +33,7 @@ import {
   solarSoFar,
 } from '../utils/distributedSolar'
 import { energyUnit, MW_UNIT } from '../utils/format'
+import type { DisplayUnit } from '../utils/format'
 import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { unitLabel } from '../utils/generators'
 import { substationsOf, substationsTitle } from '../utils/substations'
@@ -41,6 +42,7 @@ import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
+import ChartDownloadButton from './ChartDownloadButton'
 import DateControls from './DateControls'
 import { NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
@@ -360,7 +362,8 @@ export default function SubstationPanel({
     setSolarDemandToggled(series === DEMAND_WITH_SOLAR)
   }
 
-  const chartOptions = useMemo((): Highcharts.Options | null => {
+  // The chart, and the unit its values are in, for its CSV
+  const chart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
     if (!chartData) return null
 
     const prices = pricesByTime(isAggregate ? null : recentData, chartData.codes)
@@ -421,7 +424,7 @@ export default function SubstationPanel({
         : []
     const rowByMs = new Map(viewMs.map((ms, i) => [ms, i]))
 
-    return nodeChartOptions({
+    const options = nodeChartOptions({
       chartData,
       aggregatePeriod,
       effectiveCodes,
@@ -509,6 +512,7 @@ export default function SubstationPanel({
         dataInterval(chartData.rows.map((row) => row.time)),
       ),
     })
+    return { options, unit }
   }, [
     chartData,
     effectiveCodes,
@@ -528,6 +532,7 @@ export default function SubstationPanel({
     prior,
     priorChartData,
   ])
+  const chartOptions = chart?.options ?? null
 
   // Which lines the earlier period's charted for, for the legend
   const priorShownCodes = allCodes.filter((code) => effectiveCodes.has(code)).length
@@ -648,6 +653,9 @@ export default function SubstationPanel({
           priorError={priorNode.error !== null}
           empty={allCodes.length === 0}
         />
+        <div className="toolbar-end">
+          <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
+        </div>
       </PanelToolbar>
 
       {(leadButtons.length > 0 || solarButtons.length > 0 || unitButtons.length > 0) && (

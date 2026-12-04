@@ -16,6 +16,7 @@ import { CompareLegend } from './CompareMenu'
 import { nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
 import { createGeneratorAdapter, createMultiGeneratorAdapter } from '../utils/generatorAdapter'
 import { energyUnit, formatEnergy, formatMW, formatMWh, MW_UNIT, PERCENT_UNIT } from '../utils/format'
+import type { DisplayUnit } from '../utils/format'
 import type { ChartSettings } from '../utils/chartSettings'
 import { nzLocalMs, outageMs, todayNZ } from '../utils/time'
 import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
@@ -28,6 +29,7 @@ import type { ViewMode } from '../hooks/useUrlState'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import DateControls from './DateControls'
 import ChartSettingsMenu from './ChartSettingsMenu'
+import ChartDownloadButton from './ChartDownloadButton'
 import { DatePicker } from './LazyDatePickers'
 import { ChartMessage, NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
@@ -340,7 +342,8 @@ export default function GeneratorPanel({
   const { chartType } = chartSettings
   const proportion = chartType === 'proportion'
 
-  const chartOptions = useMemo((): Highcharts.Options | null => {
+  // The chart, and the unit its values are in, for its CSV
+  const chart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
     if (!chartData) return null
 
     const capSeries = isAggregate || proportion ? null : adapter.capacitySeries(chartData.rows, capacityCodes)
@@ -440,7 +443,7 @@ export default function GeneratorPanel({
           })
         : []
 
-    return nodeChartOptions({
+    const options = nodeChartOptions({
       chartData: shares ? { ...chartData, rows: shares } : chartData,
       aggregatePeriod,
       effectiveCodes,
@@ -524,6 +527,7 @@ export default function GeneratorPanel({
         dataInterval(chartData.rows.map((row) => row.time)),
       ),
     })
+    return { options, unit: proportion ? PERCENT_UNIT : unit }
   }, [
     chartData,
     effectiveCodes,
@@ -537,6 +541,7 @@ export default function GeneratorPanel({
     prior,
     priorChartData,
   ])
+  const chartOptions = chart?.options ?? null
 
   // A button per unit, when there's more than one
   const unitButtons =
@@ -805,9 +810,10 @@ export default function GeneratorPanel({
             empty={allCodes.length === 0}
           />
         )}
-        {/* At the toolbar's end, under the header's Close. The Offers chart doesn't follow the settings. */}
+        {/* At the toolbar's end, under the header's Close. The Offers chart doesn't follow the settings, or download. */}
         {viewMode === 'generation' && (
-          <div style={{ display: 'flex', marginLeft: 'auto' }}>
+          <div className="toolbar-end">
+            <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
             <ChartSettingsMenu settings={chartSettings} onChange={onChartSettingsChange} offered={['chartType']} />
           </div>
         )}
