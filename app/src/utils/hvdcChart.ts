@@ -13,6 +13,7 @@ import {
 } from './chart'
 import { fuelCodeColour, HVDC_IMPORT_CODE } from './colours'
 import { energyUnit, formatMW, MW_UNIT } from './format'
+import type { DisplayUnit } from './format'
 import { hvdcEnergies, hvdcPoints } from './hvdc'
 import { nzLocalMs } from './time'
 import type { HvdcPoint } from './hvdc'
@@ -198,6 +199,17 @@ export function hvdcChartOptions(
   }
 }
 
+// The unit hvdcEnergyChartOptions charts the HVDC's totals in: GWh unless the
+// columns stay small
+export function hvdcEnergyUnit(hvdc: HvdcData): DisplayUnit {
+  return energyUnit(
+    chartReach(
+      hvdcEnergies(hvdc).map((energy) => [energy.north, -energy.south]),
+      true,
+    ),
+  )
+}
+
 // The MWh the HVDC sent each way in each of an aggregate view's periods (see
 // HvdcData), as columns: north above zero and south below it, as it can have
 // flowed both ways. An earlier period it's compared with is a dotted line each
@@ -211,13 +223,7 @@ export function hvdcEnergyChartOptions(
   if (energies.length === 0) return null
   const byMs = new Map(energies.map((energy) => [energy.ms, energy]))
   const colour = fuelCodeColour(HVDC_IMPORT_CODE)
-  // In GWh unless the columns stay small
-  const unit = energyUnit(
-    chartReach(
-      energies.map((energy) => [energy.north, -energy.south]),
-      true,
-    ),
-  )
+  const unit = hvdcEnergyUnit(hvdc)
 
   const priorEnergies = prior ? hvdcEnergies(prior.hvdc) : []
   const aligned = prior

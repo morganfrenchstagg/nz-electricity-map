@@ -5,9 +5,11 @@ import { aggregatePeriodOf, useAggregates } from '../hooks/useAggregates'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import { useLastUpdated } from '../hooks/useLastUpdated'
-import { hvdcChartOptions, hvdcEnergyChartOptions } from '../utils/hvdcChart'
+import { hvdcChartOptions, hvdcEnergyChartOptions, hvdcEnergyUnit } from '../utils/hvdcChart'
+import { MW_UNIT } from '../utils/format'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import DateControls from './DateControls'
+import ChartDownloadButton from './ChartDownloadButton'
 import { CompareLegend } from './CompareMenu'
 import { NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
@@ -63,6 +65,11 @@ export default function HvdcPanel({
     const times = dateMode.kind === 'recent' ? [] : (recentData?.data.map((row) => row[0] as string) ?? [])
     return hvdcChartOptions(hvdc, times.length > 0 ? times : undefined, compared)
   }, [hvdc, aggregatePeriod, recentData, dateMode, prior, priorHvdc])
+  // What the chart's values are in, for its CSV
+  const unit = useMemo(
+    () => (!hvdc ? undefined : aggregatePeriod ? hvdcEnergyUnit(hvdc) : MW_UNIT),
+    [hvdc, aggregatePeriod],
+  )
   const dataLoading = aggregatePeriod ? aggregates.loading : loading
   const dataError = aggregatePeriod ? aggregates.error : error
 
@@ -97,6 +104,9 @@ export default function HvdcPanel({
           priorError={priorError}
           empty={!chartOptions}
         />
+        <div className="toolbar-end">
+          <ChartDownloadButton options={chartOptions} unit={unit} period={aggregatePeriod} />
+        </div>
       </PanelToolbar>
 
       {/* Chart area */}

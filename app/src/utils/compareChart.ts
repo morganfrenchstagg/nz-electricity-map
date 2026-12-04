@@ -108,6 +108,8 @@ export function priorTotalLines(options: PriorLineOptions): Highcharts.SeriesLin
       marker: { enabled: false },
       zIndex: 5,
       accessibility: { enabled: false },
+      // The line's own data, so not in the chart's CSV (see chartCsv)
+      includeInDataExport: false,
     },
     priorLine({ ...options, lineWidth: 2 }),
   ]

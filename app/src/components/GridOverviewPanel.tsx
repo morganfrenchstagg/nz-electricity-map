@@ -50,6 +50,7 @@ import {
   withGaps,
 } from '../utils/chart'
 import { energyUnit, formatMW, MW_UNIT, PERCENT_UNIT } from '../utils/format'
+import type { DisplayUnit } from '../utils/format'
 import type { ChartSettings } from '../utils/chartSettings'
 import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { useLastUpdated } from '../hooks/useLastUpdated'
@@ -59,6 +60,7 @@ import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
 import { ToggleGroup } from './ToggleGroup'
 import DateControls from './DateControls'
 import ChartSettingsMenu from './ChartSettingsMenu'
+import ChartDownloadButton from './ChartDownloadButton'
 import Panel, { PanelToolbar } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
@@ -411,7 +413,8 @@ export default function GridOverviewPanel({
   const stacked = chartType !== 'line'
   const proportion = chartType === 'proportion'
 
-  const chartOptions = useMemo((): Highcharts.Options | null => {
+  // The chart, and the unit its values are in, for its CSV
+  const chart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
     if (!data || generators.length === 0 || fuels.length === 0 || effectiveFuels.size === 0) return null
 
     // Each shown series' fuel, and the fuels it charts that are shown
@@ -579,7 +582,7 @@ export default function GridOverviewPanel({
       return (unitsByName.get(name) ?? []).filter((u) => inServiceAt(u, ms)).reduce((sum, u) => sum + u.capacity, 0)
     }
 
-    return {
+    const options: Highcharts.Options = {
       chart: {
         ...FIT_TO_CONTAINER,
         type: 'area',
@@ -780,6 +783,7 @@ export default function GridOverviewPanel({
       // would otherwise be added after the rest, at the bottom of the stack.
       series: series.map((s, index) => ({ ...s, index })),
     }
+    return { options, unit: proportion ? PERCENT_UNIT : unit }
   }, [
     data,
     generators,
@@ -801,6 +805,7 @@ export default function GridOverviewPanel({
     prior,
     priorFuels,
   ])
+  const chartOptions = chart?.options ?? null
 
   // On the narrowest panels the title is cut short to keep the picker's ▾ in view
   const header = (
@@ -879,7 +884,8 @@ export default function GridOverviewPanel({
           empty={!data}
         />
         {/* At the toolbar's end, under the header's Close */}
-        <div style={{ display: 'flex', marginLeft: 'auto' }}>
+        <div className="toolbar-end">
+          <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
           <ChartSettingsMenu
             settings={chartSettings}
             onChange={onChartSettingsChange}
