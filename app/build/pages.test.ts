@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Generator, Substation, Unit } from '../src/types'
 import { buildPages, esc, lastGeneratedDay, markdownFile, pageFile, renderPage, sitemap } from './pages'
 import type { Definitions } from './pages'
@@ -335,30 +335,67 @@ describe('renderPage', () => {
     return links.map((link) => link.href ?? '')
   }
 
-  it("preloads the app's first data from the API it fetches from", () => {
-    const html = renderPage(TEMPLATE, home)
-    expect(html).toContain(
-      '<link rel="preload" href="https://api.electricitymap.frenchsta.gg/v1/definitions" as="fetch" crossorigin />',
-    )
-    expect(scriptPreloads(html, '')).toEqual(['https://api.electricitymap.frenchsta.gg/v1/dispatch/recent'])
-    expect(scriptPreloads(html, '?mode=lastYear&aggregation=daily')).toHaveLength(1)
-    const local = renderPage(TEMPLATE, page('/generator/huntly'), undefined, 'http://localhost:8787/v1/')
-    expect(local).toContain('<link rel="preload" href="http://localhost:8787/v1/definitions"')
-    expect(scriptPreloads(local, '')).toEqual(['http://localhost:8787/v1/dispatch/recent'])
-  })
+  describe("the view's days of dispatch", () => {
+    // 12:30am on 15 October in NZ, while it's still the 14th in UTC
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.setSystemTime('2026-10-14T11:30:00Z')
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
 
-  it("doesn't preload the last 3 days for a past day or range", () => {
-    const html = renderPage(TEMPLATE, home)
-    expect(scriptPreloads(html, '?date=2026-01-05')).toEqual([])
-    expect(scriptPreloads(html, '?from=2026-01-05&to=2026-01-08')).toEqual([])
-    // A range needs both ends, or the app opens its period
-    expect(scriptPreloads(html, '?from=2026-01-05')).toHaveLength(1)
+    const API = 'https://api.electricitymap.frenchsta.gg/v1'
+    const dispatch = (...dates: string[]) => dates.map((date) => `${API}/dispatch/${date}`)
+    // The days the app fetches then (see dispatchDatesOf's tests, which cross NZ midnight too)
+    const today = dispatch('2026-10-15')
+    const threeDays = dispatch('2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15')
+
+    it("preloads the app's first data from the API it fetches from", () => {
+      const html = renderPage(TEMPLATE, home)
+      expect(html).toContain(`<link rel="preload" href="${API}/definitions" as="fetch" crossorigin />`)
+      expect(scriptPreloads(html, '')).toEqual(today)
+      const local = renderPage(TEMPLATE, page('/generator/huntly'), undefined, 'http://localhost:8787/v1/')
+      expect(local).toContain('<link rel="preload" href="http://localhost:8787/v1/definitions"')
+      expect(scriptPreloads(local, '')).toEqual(threeDays.map((url) => url.replace(API, 'http://localhost:8787/v1')))
+    })
+
+    it("preloads 3d's days only for 3d, which a station opens at, and today's for the rest", () => {
+      const html = renderPage(TEMPLATE, home)
+      expect(scriptPreloads(html, '?mode=recent')).toEqual(threeDays)
+      expect(scriptPreloads(html, '?mode=today')).toEqual(today)
+      expect(scriptPreloads(html, '?mode=lastYear&aggregation=daily')).toEqual(today)
+      expect(scriptPreloads(html, '?mode=nonsense')).toEqual(today)
+
+      for (const path of ['/generator/huntly', '/hvdc']) {
+        const station = renderPage(TEMPLATE, page(path))
+        expect(scriptPreloads(station, '')).toEqual(threeDays)
+        expect(scriptPreloads(station, '?mode=nonsense')).toEqual(threeDays)
+        expect(scriptPreloads(station, '?mode=today')).toEqual(today)
+        // An old link to 30d opens 90d
+        expect(scriptPreloads(station, '?mode=last30')).toEqual(today)
+        expect(scriptPreloads(station, '?mode=all')).toEqual(today)
+      }
+
+      // A generator's history opens at All
+      const historic = renderPage(TEMPLATE, page('/generator/huntly/historic'))
+      expect(scriptPreloads(historic, '')).toEqual(today)
+      expect(scriptPreloads(historic, '?mode=recent')).toEqual(threeDays)
+    })
+
+    it("doesn't preload any for a past day or range, which fetches its own", () => {
+      const html = renderPage(TEMPLATE, home)
+      expect(scriptPreloads(html, '?date=2026-01-05')).toEqual([])
+      expect(scriptPreloads(html, '?from=2026-01-05&to=2026-01-08')).toEqual([])
+      // A range needs both ends, or the app opens its period
+      expect(scriptPreloads(html, '?from=2026-01-05')).toEqual(today)
+    })
   })
 
   it("doesn't preload the app's data on a page without it", () => {
     const topic = renderPage(TEMPLATE, { ...home, standalone: true })
     expect(topic).not.toContain('rel="preload"')
-    expect(topic).not.toContain('dispatch/recent')
+    expect(topic).not.toContain("link.as = 'fetch'")
   })
 })
 

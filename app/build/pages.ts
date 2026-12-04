@@ -12,6 +12,8 @@ import {
   HOME_TITLE,
   HVDC_PATH,
   HVDC_TITLE,
+  isHistoricPath,
+  nodeParamOfPath,
   PIPELINE_TITLE,
   SITE_NAME,
   stationKind,
@@ -768,27 +770,37 @@ function fillBlock(html: string, marker: string, content: string): string {
   return html.replace(block, () => content)
 }
 
+// The ?mode= values that open a station's page at a view other than 3d (see
+// readUrl in useUrlState): each of the others, and last30, an old link to 90d
+const NOT_3D_MODES = ['today', 'last30', 'last90', 'lastYear', '5y', 'all']
+
 // What the app fetches first, asked for while its JS loads rather than once it
-// runs (see api.ts): the definitions, and the last 3 days' dispatch, which
-// every view fetches but a past day or range (see useDispatchData). A link to
-// one of those (?date=, or ?from= and ?to=, see useUrlState) doesn't need it, so
-// a script asks for it only without one. Each must be the request the app
-// makes, with its URL and CORS mode (crossorigin's anonymous is fetch()'s
-// default), or the browser downloads it twice.
-function appPreloads(api: string): string {
+// runs (see api.ts): the definitions, and each NZ day of dispatch the view
+// fetches (see dispatchDatesOf in useDispatchData): today's, and for 3d, the
+// view a station's page opens at (see readUrl), the 3 days before it too. A
+// link to a past day or range (?date=, or ?from= and ?to=, see useUrlState)
+// fetches its own days, so a script asks for them only without one. Each must
+// be the request the app makes, with its URL and CORS mode (crossorigin's
+// anonymous is fetch()'s default), or the browser downloads it twice.
+function appPreloads(api: string, path: string): string {
   const base = api.replace(/\/$/, '')
-  const recent = JSON.stringify(`${base}/dispatch/recent`).replace(/</g, '\\u003c')
+  const dispatch = JSON.stringify(`${base}/dispatch/`).replace(/</g, '\\u003c')
+  const opens3d = nodeParamOfPath(path) !== null && !isHistoricPath(path)
+  const is3d = opens3d ? `${JSON.stringify(NOT_3D_MODES)}.indexOf(p.get('mode')) < 0` : `p.get('mode') === 'recent'`
   return `<link rel="preload" href="${esc(base)}/definitions" as="fetch" crossorigin />
     <script>
       ;(function () {
         var p = new URLSearchParams(location.search)
         if (p.has('date') || (p.has('from') && p.has('to'))) return
-        var link = document.createElement('link')
-        link.rel = 'preload'
-        link.as = 'fetch'
-        link.crossOrigin = 'anonymous'
-        link.href = ${recent}
-        document.head.appendChild(link)
+        var today = Date.parse(new Date().toLocaleString('sv-SE', { timeZone: 'Pacific/Auckland' }).slice(0, 10) + 'T00:00:00Z')
+        for (var back = (${is3d}) ? 3 : 0; back >= 0; back--) {
+          var link = document.createElement('link')
+          link.rel = 'preload'
+          link.as = 'fetch'
+          link.crossOrigin = 'anonymous'
+          link.href = ${dispatch} + new Date(today - back * 864e5).toISOString().slice(0, 10)
+          document.head.appendChild(link)
+        }
       })()
     </script>`
 }
@@ -809,7 +821,7 @@ export function renderPage(template: string, page: Page, chartScript?: string, a
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
     `<script type="application/ld+json">${JSON.stringify(page.jsonLd).replace(/</g, '\\u003c')}</script>`,
-    ...(page.standalone ? [] : [appPreloads(api || API_URL)]),
+    ...(page.standalone ? [] : [appPreloads(api || API_URL, page.path)]),
   ].join('\n    ')
   const body = `<div class="prerender">\n${header(page.live ?? '/', page.path)}\n<main class="prerender__main">\n${page.body}\n</main>\n${FOOTER}\n</div>`
   const html = fillBlock(fillBlock(template, 'page-head', head), 'page-body', body)

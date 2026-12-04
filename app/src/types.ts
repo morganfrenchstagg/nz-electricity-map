@@ -64,14 +64,18 @@ export interface RecentData {
   data: (string | number)[][]
   pricing: (string | number | null)[][] // null where a node has no price
   hvdc?: HvdcData
+  // From dispatch/:date: whether the rows are the real-time dispatch's
+  // intervals so far, as today's are, and yesterday's until EMI publishes its
+  // file for it, rather than EMI's file
+  live?: boolean
 }
 
 // The HVDC's flows and transfer limits (MW), a row for each half hour: its NZ
 // time, then northFlow, southFlow, northLimit and southLimit (as named in
-// `series`), or null where there's none. dispatch/recent has em6's last day, and
-// a past day's dispatch/:date has EMI's metered flows once EMI has published
-// them, with em6's limits, which are only kept from October 2026. em6 gives the
-// south limit as negative.
+// `series`), or null where there's none. A day's dispatch/:date has em6's half
+// hours, and EMI's metered flows once EMI has published them, with em6's
+// limits, which are only kept from October 2026. em6 gives the south limit as
+// negative.
 //
 // On the aggregate views, a row for each period, timestamped as the dispatch
 // rows are, with the MWh sent northFlow and southFlow (see useAggregates).

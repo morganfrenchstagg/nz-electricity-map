@@ -37,8 +37,7 @@ NZ Electricity Map was created by [Morgan French-Stagg](https://www.linkedin.com
   - `get_offers`: generators' offers on a day, as a supply curve
 - JSON API, base https://api.electricitymap.frenchsta.gg/v1, described in OpenAPI 3.1 at https://api.electricitymap.frenchsta.gg/openapi.json (docs at https://api.electricitymap.frenchsta.gg/docs):
   - `/definitions`: every generator (its units, fuel, capacity, operator, location and commissioning dates) and substation
-  - `/dispatch/recent`: the latest days of five-minute generation by unit, and prices by node
-  - `/dispatch/YYYY-MM-DD`: a past day's
+  - `/dispatch/YYYY-MM-DD`: a day's five-minute generation by unit, and prices by node. Today's, and yesterday's until EMI publishes it, is the real-time dispatch so far, with `live: true`, and `?since=HH:MM:SS` (a time of that day) gives only the intervals after it
   - `/dispatch/aggregates/annual`: each node's MWh every year since 1997 (generating units' nodes are generation, buses' are negative where power was taken)
   - `/offers/YYYY-MM-DD`: generators' offers for a day
   - `/outages`: Transpower's planned outages
