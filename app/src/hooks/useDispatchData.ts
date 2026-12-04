@@ -7,7 +7,8 @@ import type { Period } from '../utils/time'
 import { pollWhileVisible } from '../utils/poll'
 import { mergeHvdc } from '../utils/hvdc'
 
-// Cheap: only reaches the network once the cached dispatch/recent expires (see api.ts)
+// Cheap: only reaches the network once a day's cached dispatch expires, which for
+// today is when its next interval is due (see fetchDispatch in api.ts)
 const POLL_MS = 15 * 1000
 export const MAX_RANGE_DAYS = 31
 
@@ -118,6 +119,33 @@ export function daysBetween(from: string, to: string): number {
   return Math.round(ms / 86400000) + 1
 }
 
+function isoDate(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10)
+}
+
+// The NZ days of dispatch a view fetches, oldest first: each day it covers.
+// 3d's 72 hours reach into 4 of them (see within). The aggregate views chart
+// MWh totals, but take today's for the map under them, which shows its latest
+// interval.
+export function dispatchDatesOf(mode: DateMode): string[] {
+  if (isAggregateMode(mode)) return [todayNZ()]
+  const { from, to } = periodOf(mode)
+  return datesBetween(isoDate(from), isoDate(to))
+}
+
+// A view's rows from `from` on, which keeps 3d to its last 72 hours of the 4
+// days it fetches
+export function within(data: RecentData, from: number): RecentData {
+  const start = new Date(from).toISOString().slice(0, 19)
+  const inWindow = (row: (string | number | null)[]) => (row[0] as string) >= start
+  return {
+    ...data,
+    data: data.data.filter(inWindow),
+    pricing: (data.pricing ?? []).filter(inWindow),
+    ...(data.hvdc && { hvdc: { ...data.hvdc, data: data.hvdc.data.filter(inWindow) } }),
+  }
+}
+
 export function mergeData(days: RecentData[]): RecentData {
   if (days.length === 1) return days[0]
 
@@ -153,52 +181,55 @@ export function mergeData(days: RecentData[]): RecentData {
   return { series: seriesUnion, data: allData.sort(byTs), pricing: allPricing.sort(byTs), ...(hvdc && { hvdc }) }
 }
 
-export function useDispatchData(mode: DateMode): {
+// A view's dispatch data, or nothing for a null mode. `loadedFor` is the mode
+// recentData was loaded for, which is the last one's until the new one loads.
+export function useDispatchData(mode: DateMode | null): {
   recentData: RecentData | null
+  loadedFor: DateMode | null
   loading: boolean
   error: string | null
 } {
   const [recentData, setRecentData] = useState<RecentData | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedFor, setLoadedFor] = useState<DateMode | null>(null)
+  const [loading, setLoading] = useState(mode !== null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!mode) {
+      setRecentData(null)
+      setLoadedFor(null)
+      setLoading(false)
+      setError(null)
+      return
+    }
+    const view = mode
     let cancelled = false
     let shown: RecentData[] | null = null
     const live = isLiveMode(mode)
-    const keys =
-      live || isAggregateMode(mode) ? ['recent'] : mode.kind === 'date' ? [mode.date] : datesBetween(mode.from, mode.to)
 
     function show(days: RecentData[]) {
       const prev = shown
       // Most polls hand back the same cached days, which would re-chart for nothing
-      if (prev && days.every((d, i) => d === prev[i])) return
+      if (prev && days.length === prev.length && days.every((d, i) => d === prev[i])) return
       shown = days
-      let merged = mergeData(days)
-      if (mode.kind === 'today') {
-        const today = todayNZ()
-        const isToday = (row: (string | number | null)[]) => (row[0] as string).slice(0, 10) === today
-        merged = {
-          ...merged,
-          data: merged.data.filter(isToday),
-          pricing: (merged.pricing ?? []).filter(isToday),
-          ...(merged.hvdc && { hvdc: { ...merged.hvdc, data: merged.hvdc.data.filter(isToday) } }),
-        }
-      }
-      setRecentData(merged)
+      const merged = mergeData(days)
+      setRecentData(view.kind === 'recent' ? within(merged, periodOf(view).from) : merged)
+      setLoadedFor(view)
       setLoading(false)
       setError(null)
     }
 
     async function load() {
-      const cached = keys.map((k) => peekDispatch(k))
+      // Worked out on each load, so the live views move on to the next day at midnight
+      const dates = dispatchDatesOf(view)
+      const cached = dates.map((date) => peekDispatch(date))
       if (cached.every((d) => d !== undefined)) show(cached)
       else {
         setLoading(true)
         setError(null)
       }
       try {
-        const days = await Promise.all(keys.map((k) => fetchDispatch(k)))
+        const days = await Promise.all(dates.map((date) => fetchDispatch(date)))
         if (!cancelled) show(days)
       } catch (err) {
         if (!cancelled) {
@@ -217,5 +248,5 @@ export function useDispatchData(mode: DateMode): {
     }
   }, [mode])
 
-  return { recentData, loading, error }
+  return { recentData, loadedFor, loading, error }
 }

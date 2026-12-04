@@ -5,9 +5,12 @@ import { aggregatePeriodOf, useAggregates } from '../hooks/useAggregates'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import { useLastUpdated } from '../hooks/useLastUpdated'
-import { hvdcChartOptions, hvdcEnergyChartOptions } from '../utils/hvdcChart'
+import { hvdcChartOptions, hvdcEnergyChartOptions, hvdcEnergyUnit } from '../utils/hvdcChart'
+import { MW_UNIT } from '../utils/format'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import DateControls from './DateControls'
+import ChartDownloadButton from './ChartDownloadButton'
+import { CompareLegend } from './CompareMenu'
 import { NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
 
@@ -23,6 +26,9 @@ export default function HvdcPanel({
   onClear,
   dateMode,
   onDateModeChange,
+  compare,
+  onCompareChange,
+  prior,
   recentData,
   loading,
   error,
@@ -40,14 +46,28 @@ export default function HvdcPanel({
   const aggregatePeriod = aggregatePeriodOf(dateMode)
   const aggregates = useAggregates('all', isAggregateMode(dateMode) ? dateMode : null)
   const hvdc = (aggregatePeriod ? aggregates.aggregateData : recentData)?.hvdc
+
+  // The earlier period the view's compared with: App's dispatch data for it,
+  // or every node's totals that far back
+  const priorMode = prior?.period.mode ?? null
+  const priorAggregateMode = priorMode && isAggregateMode(priorMode) ? priorMode : null
+  const priorAggregates = useAggregates('all', priorAggregateMode, prior?.period.shift)
+  const priorHvdc = !prior ? undefined : (priorAggregateMode ? priorAggregates.aggregateData : prior.recentData)?.hvdc
+  const priorLoading = prior !== null && (priorAggregateMode ? priorAggregates.loading : prior.loading)
+  const priorError = prior !== null && (priorAggregateMode ? priorAggregates.error : prior.error) !== null
+
   const chartOptions = useMemo(() => {
     if (!hvdc) return null
-    if (aggregatePeriod) return hvdcEnergyChartOptions(hvdc, aggregatePeriod)
-    // The 3d view's HVDC is only em6's last day, so it spans just that, rather
-    // than leaving two of its days blank
-    const times = dateMode.kind === 'recent' ? [] : (recentData?.data.map((row) => row[0] as string) ?? [])
-    return hvdcChartOptions(hvdc, times.length > 0 ? times : undefined)
-  }, [hvdc, aggregatePeriod, recentData, dateMode])
+    const compared = prior && priorHvdc ? { hvdc: priorHvdc, period: prior.period } : undefined
+    if (aggregatePeriod) return hvdcEnergyChartOptions(hvdc, aggregatePeriod, compared)
+    const times = recentData?.data.map((row) => row[0] as string) ?? []
+    return hvdcChartOptions(hvdc, times.length > 0 ? times : undefined, compared)
+  }, [hvdc, aggregatePeriod, recentData, prior, priorHvdc])
+  // What the chart's values are in, for its CSV
+  const unit = useMemo(
+    () => (!hvdc ? undefined : aggregatePeriod ? hvdcEnergyUnit(hvdc) : MW_UNIT),
+    [hvdc, aggregatePeriod],
+  )
   const dataLoading = aggregatePeriod ? aggregates.loading : loading
   const dataError = aggregatePeriod ? aggregates.error : error
 
@@ -73,16 +93,23 @@ export default function HvdcPanel({
         <DateControls
           dateMode={dateMode}
           picker={datePicker}
+          compare={compare}
+          onCompareChange={onCompareChange}
           compact={compactToolbar}
           lastUpdated={lastUpdated}
-          loading={dataLoading}
+          loading={dataLoading || priorLoading}
           error={dataError}
+          priorError={priorError}
           empty={!chartOptions}
         />
+        <div className="toolbar-end">
+          <ChartDownloadButton options={chartOptions} unit={unit} period={aggregatePeriod} />
+        </div>
       </PanelToolbar>
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>
+        {prior && priorHvdc && chartOptions && <CompareLegend dateMode={dateMode} period={prior.period} />}
         <NodeChart
           chartKey={`hvdc-${String(panel.expanded)}-${aggregatePeriod ?? 'live'}`}
           options={chartOptions}

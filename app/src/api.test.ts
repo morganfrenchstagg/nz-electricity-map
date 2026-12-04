@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RecentData } from './types'
+import { REFETCHED_INTERVALS } from './utils/liveDay'
 
 const series = ['ATI2201 ATI0']
 
@@ -9,7 +10,8 @@ const recent = (...rows: [string, number][]): RecentData => ({
   pricing: rows.map(([ts]) => [ts, 100]),
 })
 
-let responses: RecentData[]
+// What the API answers each request with in turn: a day, or a status with no day
+let responses: (RecentData | number)[]
 let requested: URL[]
 let api: typeof import('./api')
 
@@ -22,7 +24,12 @@ beforeEach(async () => {
     'fetch',
     vi.fn((url: string) => {
       requested.push(new URL(url))
-      return Promise.resolve(Response.json(responses.shift(), { headers: { 'Cache-Control': 'max-age=30' } }))
+      const response = responses.shift()
+      return Promise.resolve(
+        typeof response === 'number'
+          ? Response.json({ message: 'No data for this date' }, { status: response })
+          : Response.json(response, { headers: { 'Cache-Control': 'max-age=30' } }),
+      )
     }),
   )
   // a fresh copy of the module each time, so nothing is cached from the last test
@@ -35,74 +42,108 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// fetches dispatch/recent again, once what's cached has expired
-async function refetchRecent() {
-  vi.advanceTimersByTime(60 * 1000)
-  return api.fetchDispatch('recent')
+const TODAY = '2026-10-14'
+
+// The 5-minute intervals of 14 October 2026 from `from` to `to`, as NZ times
+function intervals(from: string, to: string): string[] {
+  const times: string[] = []
+  for (let ms = Date.parse(`${TODAY}T${from}Z`); ms <= Date.parse(`${TODAY}T${to}Z`); ms += 5 * 60 * 1000) {
+    times.push(new Date(ms).toISOString().slice(0, 19))
+  }
+  return times
 }
 
-describe('fetchDispatch("recent")', () => {
-  it('fetches every interval to begin with', async () => {
+// fetches a day again, once what's cached has expired
+async function refetch(day = TODAY) {
+  vi.advanceTimersByTime(60 * 1000)
+  return api.fetchDispatch(day)
+}
+
+describe("fetchDispatch(today's date)", () => {
+  it('fetches the whole day to begin with', async () => {
     responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
 
-    expect(await api.fetchDispatch('recent')).toEqual(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
-    expect(requested[0].pathname).toBe('/v1/dispatch/recent')
+    expect(await api.fetchDispatch(TODAY)).toEqual(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
+    expect(requested[0].pathname).toBe('/v1/dispatch/2026-10-14')
     expect(requested[0].search).toBe('')
   })
 
-  it('then only fetches the newest intervals held again, and any new ones, and adds them on', async () => {
-    responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
-    await api.fetchDispatch('recent')
+  it(`then fetches the intervals after the time of the one ${REFETCHED_INTERVALS} from the newest, and adds them on`, async () => {
+    const held = intervals('21:00:00', '22:00:00').map((ts): [string, number] => [ts, 50])
+    responses.push(recent(...held))
+    await api.fetchDispatch(TODAY)
 
-    responses.push(recent(['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]))
-    const updated = await refetchRecent()
+    const since = held[held.length - 1 - REFETCHED_INTERVALS][0]
+    const newer = held.filter(([ts]) => ts > since)
+    responses.push(recent(...newer, ['2026-10-14T22:05:00', 52]))
+    const updated = await refetch()
 
-    expect(requested[1].searchParams.get('since')).toBe('2026-10-14T21:55:00')
-    expect(updated).toEqual(
-      recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]),
-    )
-    expect(api.peekDispatch('recent')).toBe(updated)
-  })
-
-  it('takes the values the API now has for an interval already held', async () => {
-    responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', -650]))
-    await api.fetchDispatch('recent')
-
-    responses.push(recent(['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]))
-
-    expect(await refetchRecent()).toEqual(
-      recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]),
-    )
+    expect(since).toBe('2026-10-14T21:30:00')
+    expect(requested[1].pathname).toBe('/v1/dispatch/2026-10-14')
+    expect(requested[1].searchParams.get('since')).toBe('21:30:00')
+    expect(updated).toEqual(recent(...held, ['2026-10-14T22:05:00', 52]))
+    expect(api.peekDispatch(TODAY)).toBe(updated)
   })
 
   it('keeps the same data when nothing new has arrived', async () => {
     responses.push(recent(['2026-10-14T22:00:00', 50]))
-    const first = await api.fetchDispatch('recent')
+    const first = await api.fetchDispatch(TODAY)
 
     responses.push(recent())
-    expect(await refetchRecent()).toBe(first)
+    expect(await refetch()).toBe(first)
   })
 
-  it('fetches every interval again when the nodes have changed', async () => {
-    responses.push(recent(['2026-10-14T22:00:00', 50]))
-    await api.fetchDispatch('recent')
+  it('fetches the whole day again when its nodes have changed', async () => {
+    responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
+    await api.fetchDispatch(TODAY)
 
     const reorganised = {
-      series: ['ARI1101 ARI0', ...series],
+      series: [...series, 'ARI1101 ARI0'],
       data: [
-        ['2026-10-14T22:00:00', 0, 50],
-        ['2026-10-14T22:05:00', 5, 52],
+        ['2026-10-14T21:55:00', 48, 0],
+        ['2026-10-14T22:00:00', 50, 0],
+        ['2026-10-14T22:05:00', 52, 5],
       ],
       pricing: [
-        ['2026-10-14T22:00:00', 0, 100],
-        ['2026-10-14T22:05:00', 90, 100],
+        ['2026-10-14T21:55:00', 100, 0],
+        ['2026-10-14T22:00:00', 100, 0],
+        ['2026-10-14T22:05:00', 100, 90],
       ],
     }
     responses.push({ ...reorganised, data: reorganised.data.slice(1), pricing: reorganised.pricing.slice(1) })
     responses.push(reorganised)
 
-    expect(await refetchRecent()).toEqual(reorganised)
-    expect(requested.map((url) => url.search)).toEqual(['', '?since=2026-10-14T22%3A00%3A00', ''])
+    expect(await refetch()).toEqual(reorganised)
+    expect(requested.map((url) => url.search)).toEqual(['', '?since=21:55:00', ''])
+  })
+
+  it('is an empty day until its first interval lands, which the API 404s for', async () => {
+    responses.push(404)
+    expect(await api.fetchDispatch(TODAY)).toEqual({ series: [], data: [], pricing: [] })
+
+    // and it's checked again a minute later, in full
+    responses.push(recent(['2026-10-14T00:00:00', 40]))
+    expect(await refetch()).toEqual(recent(['2026-10-14T00:00:00', 40]))
+    expect(requested.map((url) => url.search)).toEqual(['', ''])
+  })
+})
+
+describe("fetchDispatch(a past day's date)", () => {
+  it('fetches the whole day every time, as its max-age runs out', async () => {
+    responses.push(recent(['2026-10-13T22:00:00', 50]))
+    await api.fetchDispatch('2026-10-13')
+    responses.push(recent(['2026-10-13T22:00:00', 50], ['2026-10-13T22:05:00', 52]))
+
+    expect(await refetch('2026-10-13')).toEqual(recent(['2026-10-13T22:00:00', 50], ['2026-10-13T22:05:00', 52]))
+    expect(requested.map((url) => url.pathname + url.search)).toEqual([
+      '/v1/dispatch/2026-10-13',
+      '/v1/dispatch/2026-10-13',
+    ])
+  })
+
+  it('is an error when the API has no such day', async () => {
+    responses.push(404)
+    await expect(api.fetchDispatch('2026-10-13')).rejects.toThrow('HTTP 404')
   })
 })
 
