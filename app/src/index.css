@@ -263,6 +263,13 @@ a.button-secondary {
   cursor: default;
 }
 
+/* The buttons at the end of a panel's toolbar, under the header's Close, e.g. ChartDownloadButton and ChartSettingsMenu's gear */
+.toolbar-end {
+  display: flex;
+  gap: var(--space-xs);
+  margin-left: auto;
+}
+
 /* A toolbar button with just an icon, e.g. ChartSettingsMenu's gear. As tall as a ToggleGroup. */
 .icon-button {
   display: flex;
@@ -283,6 +290,11 @@ a.button-secondary {
 
 .icon-button[data-focus-visible] {
   outline: 2px solid var(--color-accent);
+}
+
+.icon-button[data-disabled] {
+  color: var(--color-text-disabled);
+  cursor: default;
 }
 
 /* Segmented buttons (ToggleGroup) */
