@@ -218,6 +218,72 @@ function fuelTotalOf(
         : hvdcPart(fuel, r)
 }
 
+// The island's demand at each of the data's rows: everything generated there,
+// embedded solar included, plus what the HVDC brought in, less what it took
+// out, and less what its batteries took to charge, which the data has as
+// negative. Null where there's no HVDC data, and altogether when there's none,
+// as for all of NZ.
+function demandOf(
+  data: RecentData,
+  fuelToIndices: Map<string, number[]>,
+  hvdc: HvdcRow[] | null,
+  solarValues: (number | null)[],
+): (number | null)[] | null {
+  if (!hvdc?.some(Boolean)) return null
+  const indices = [...fuelToIndices.values()].flat()
+  return data.data.map((row, r) => {
+    const transfer = hvdc[r]
+    if (!transfer) return null
+    const net = indices.reduce((sum, i) => sum + ((row[i] as number) || 0), solarValues[r] ?? 0)
+    return net + transfer.in - transfer.out
+  })
+}
+
+const DEMAND = 'Demand'
+const DEMAND_COLOUR = 'var(--color-reference)'
+
+// The island's demand as a dashed line over the chart, on a band of its
+// background so it stands out from the areas or columns under it, like the
+// earlier period's total (see priorTotalLines). It isn't hovered itself; the
+// tooltip gives its value at the time hovered.
+function demandLines(data: [number, number | null][], aggregate: boolean): Highcharts.SeriesLineOptions[] {
+  const line: Highcharts.SeriesLineOptions = {
+    type: 'line',
+    // Unstacked outright, as the chart's updated in place (see priorLine)
+    stacking: undefined,
+    stack: undefined,
+    data: aggregate ? data : withGaps(data),
+    enableMouseTracking: false,
+    showInLegend: false,
+    animation: false,
+  }
+  return [
+    {
+      ...line,
+      id: 'demand background',
+      name: `${DEMAND} background`,
+      color: 'var(--color-surface)',
+      lineWidth: 5,
+      marker: { enabled: false },
+      zIndex: 5,
+      accessibility: { enabled: false },
+      // The line's own data, so not in the chart's CSV (see chartCsv)
+      includeInDataExport: false,
+    },
+    {
+      ...line,
+      id: 'demand',
+      name: DEMAND,
+      color: DEMAND_COLOUR,
+      dashStyle: 'Dash',
+      lineWidth: 2,
+      // The aggregate views' totals, marked at each period as their columns are
+      marker: { enabled: aggregate, radius: 2.5, symbol: 'circle' },
+      zIndex: 6,
+    },
+  ]
+}
+
 interface Props extends PanelProps {
   dateMode: DateMode
   onDateModeChange: (m: DateMode) => void
@@ -261,6 +327,7 @@ export default function GridOverviewPanel({
   const { generators, substations } = useDefinitions()
   const lastUpdated = useLastUpdated(recentData, dateMode)
   const [island, setIsland] = useState<Island>('all')
+  const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
 
@@ -365,6 +432,12 @@ export default function GridOverviewPanel({
     return { fuels, fuelToIndices, fuelToUnits }
   }, [data, generators, island, isAggregate, dateMode, hvdc, distributedSolar])
 
+  // The island's demand, of all its fuels whichever are shown
+  const demand = useMemo(
+    () => (data ? demandOf(data, fuelToIndices, hvdc, distributedSolar?.values ?? []) : null),
+    [data, fuelToIndices, hvdc, distributedSolar],
+  )
+
   // Memoised so the chart options below don't rebuild on every render
   const effectiveFuels = useMemo(() => activeFuels ?? new Set(fuels), [activeFuels, fuels])
 
@@ -412,6 +485,9 @@ export default function GridOverviewPanel({
   const { chartType } = chartSettings
   const stacked = chartType !== 'line'
   const proportion = chartType === 'proportion'
+  // The island's demand is charted over its generation, but not as a share of it
+  const demandCharted = demand !== null && !proportion
+  const shownDemand = demandCharted && demandShown ? demand : null
 
   // The chart, and the unit its values are in, for its CSV
   const chart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
@@ -450,11 +526,22 @@ export default function GridOverviewPanel({
             isAggregate,
           )
         : null
+    // The earlier period's demand, for the tooltip's change in it
+    const priorDemand =
+      shownDemand && priorFuels
+        ? demandOf(priorFuels.data, priorFuels.fuelToIndices, priorFuels.hvdc, priorFuels.solarValues)
+        : null
+    // How far the chart reaches from zero. The demand is within the stack, but
+    // reaches past the fuels' lines.
+    const reach = (shownDemand ?? []).reduce(
+      (max: number, value) => Math.max(max, value ?? 0),
+      chartReach(fuelTotals, stacked),
+    )
     // Aggregate totals are MWh, charted in GWh unless the columns stay small
-    const unit = isAggregate ? energyUnit(chartReach(fuelTotals, stacked)) : MW_UNIT
+    const unit = isAggregate ? energyUnit(reach) : MW_UNIT
     // Live MW reaching past 2 GW is labelled on the axis in GW, which keeps its
     // numbers short. The data and the tooltip stay in MW, alongside the capacities.
-    const axisInGW = !isAggregate && !proportion && chartReach(fuelTotals, stacked) > 2000
+    const axisInGW = !isAggregate && !proportion && reach > 2000
     // The total generation at each time, as the tooltip gives it: what's stacked above zero
     const generationOf = (totals: (number | null)[]) =>
       totals.reduce((sum: number, total) => sum + Math.max(total ?? 0, 0), 0)
@@ -502,6 +589,18 @@ export default function GridOverviewPanel({
         animation: false,
       }
     })
+
+    if (shownDemand) {
+      series.push(
+        ...demandLines(
+          data.data.map((row, r) => {
+            const value = shownDemand[r]
+            return [nzLocalMs(row[0] as string), value === null ? null : value / unit.size]
+          }),
+          isAggregate,
+        ),
+      )
+    }
 
     // The earlier period's dotted lines: stacked, its total generation of the
     // fuels shown, over the stack; as lines, each fuel's. Shares always add up
@@ -598,7 +697,11 @@ export default function GridOverviewPanel({
           ? "Each fuel's share of the total generation, stacked"
           : stacked
             ? 'Generation from each fuel, stacked'
-            : 'Generation from each fuel') + priorDescription(aligned && !proportion ? (prior?.period ?? null) : null),
+            : 'Generation from each fuel') +
+          (shownDemand
+            ? ", with the island's demand, its generation plus imports less exports, as a dashed line"
+            : '') +
+          priorDescription(aligned && !proportion ? (prior?.period ?? null) : null),
         aggregatePeriod,
         proportion ? PERCENT_UNIT : unit,
         dataInterval(data.data.map((row) => row[0] as string)),
@@ -774,8 +877,18 @@ export default function GridOverviewPanel({
             totalBefore !== null
               ? ` <span style="color:var(--color-text-muted)">· ${changeText(total, totalBefore, formatValue)} on ${priorTime}</span>`
               : ''
+          // The island's demand, and how it's changed since the earlier period
+          const demandNow = r === undefined || !shownDemand ? null : shownDemand[r]
+          const demandBefore = pr === undefined || !priorDemand ? null : priorDemand[pr]
+          const demandRow =
+            demandNow === null
+              ? ''
+              : `<br/>${DEMAND}: <b>${formatValue(demandNow / unit.size)}</b>` +
+                (demandBefore !== null
+                  ? ` <span style="color:var(--color-text-muted)">· ${changeText(demandNow / unit.size, demandBefore / unit.size, formatValue)} on ${priorTime}</span>`
+                  : '')
           // Kept to one line a row, as the longer labels would otherwise wrap the table on a narrow panel
-          return `<table style="white-space:nowrap"><tr><th>${time}</th><th>Generation</th>${capHeader}<th>% of total gen</th></tr>${rows}</table><br/>Total: <b>${formatValue(total)}</b>${totalChange}${renewableRow}${priceRow}`
+          return `<table style="white-space:nowrap"><tr><th>${time}</th><th>Generation</th>${capHeader}<th>% of total gen</th></tr>${rows}</table><br/>Total: <b>${formatValue(total)}</b>${totalChange}${demandRow}${renewableRow}${priceRow}`
         },
       },
       // Each in its place, which is the order they stack in. The fuels are
@@ -800,6 +913,7 @@ export default function GridOverviewPanel({
     island,
     hvdc,
     distributedSolar,
+    shownDemand,
     stacked,
     proportion,
     prior,
@@ -898,6 +1012,22 @@ export default function GridOverviewPanel({
       {fuels.length > 0 && (
         <div className="section">
           <SeriesButtonRow
+            lead={
+              demandCharted
+                ? [
+                    <SeriesButton
+                      key="demand"
+                      colour={DEMAND_COLOUR}
+                      reference
+                      active={demandShown}
+                      onClick={() => setDemandShown(!demandShown)}
+                    >
+                      {DEMAND}
+                    </SeriesButton>,
+                    <div key="divider" className="divider" />,
+                  ]
+                : []
+            }
             items={seriesFuels.map((fuel) => (
               <SeriesButton
                 key={fuel}
