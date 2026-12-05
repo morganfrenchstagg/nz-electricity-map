@@ -724,6 +724,11 @@ describe('pages with yearly figures', () => {
     expect(body).toContain('<td>2025</td><td class="num">64.5%</td><td class="num">4,552</td>')
   })
 
+  it("links each island's page to its view of the live map", () => {
+    expect(page('/analysis/island/north-island').live).toBe('/?island=north')
+    expect(page('/analysis/island/south-island').live).toBe('/?island=south')
+  })
+
   it("writes each island's generation, demand and HVDC flows", () => {
     const body = page('/analysis/island/south-island').body
     expect(body).toContain(

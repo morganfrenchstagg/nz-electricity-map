@@ -39,6 +39,9 @@ export interface Substation {
   island: 'north' | 'south'
 }
 
+// The island the grid overview shows, as a generator's island is coded, or all of NZ
+export type IslandView = 'all' | Generator['island']
+
 // A generation project in the pipeline (see data/underConstruction). It sits
 // on the map at its location, or else with the generator at its site.
 export interface UnderConstructionNode {

@@ -10,7 +10,7 @@ import {
   useDistributedSolarEnergy,
   useShownWithSolar,
 } from '../hooks/useDistributedSolar'
-import type { Generator, RecentData, SelectedNode, Unit } from '../types'
+import type { Generator, IslandView, RecentData, SelectedNode, Unit } from '../types'
 import type { SolarEnergy, SolarProduction } from '../api'
 import type { Period } from '../utils/time'
 import type { Compare, PriorData } from '../utils/compare'
@@ -65,10 +65,8 @@ import Panel, { PanelToolbar } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
 
-type Island = 'all' | 'NI' | 'SI'
-
 // A fuel's name in the chart. The HVDC's is the island at its other end.
-function fuelLabel(fuel: string, island: Island): string {
+function fuelLabel(fuel: string, island: IslandView): string {
   const otherIsland = island === 'SI' ? 'North Island' : 'South Island'
   if (fuel === HVDC_IMPORT_CODE) return `Imported from ${otherIsland}`
   if (fuel === HVDC_EXPORT_CODE) return `Exported to ${otherIsland}`
@@ -126,7 +124,7 @@ const FOSSIL_TOOLTIP_GROUP: (typeof TOOLTIP_GROUPS)[number] = {
 // The 3d view only has em6's last day of it (see HvdcData). Null for all of NZ.
 type HvdcRow = { in: number; out: number; inLimit: number; outLimit: number } | null
 
-function hvdcRowsOf(data: RecentData | null, island: Island, isAggregate: boolean): HvdcRow[] | null {
+function hvdcRowsOf(data: RecentData | null, island: IslandView, isAggregate: boolean): HvdcRow[] | null {
   if (island === 'all' || !data?.hvdc) return null
   const times = data.data.map((row) => row[0] as string)
   return isAggregate
@@ -177,7 +175,7 @@ function distributedSolarOf(
 function fuelIndicesOf(
   data: RecentData,
   generators: Generator[],
-  island: Island,
+  island: IslandView,
   period: Period,
   live: boolean,
   isAggregate: boolean,
@@ -296,6 +294,9 @@ interface Props extends PanelProps {
   recentData: RecentData | null
   loading: boolean
   error: string | null
+  // The island charted, or all of NZ
+  island: IslandView
+  onIslandChange: (island: IslandView) => void
   // The fuels charted, or null for all of them
   activeFuels: Set<string> | null
   onActiveFuelsChange: (fuels: Set<string> | null) => void
@@ -316,6 +317,8 @@ export default function GridOverviewPanel({
   recentData,
   loading,
   error,
+  island,
+  onIslandChange,
   activeFuels,
   onActiveFuelsChange,
   chartSettings,
@@ -326,7 +329,6 @@ export default function GridOverviewPanel({
 }: Props) {
   const { generators, substations } = useDefinitions()
   const lastUpdated = useLastUpdated(recentData, dateMode)
-  const [island, setIsland] = useState<Island>('all')
   const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
@@ -981,7 +983,7 @@ export default function GridOverviewPanel({
             label: opt === 'all' ? 'All' : opt === 'NI' ? 'North Island' : 'South Island',
             menuLabel: opt === 'all' ? 'All islands' : undefined,
             active: island === opt,
-            onClick: () => setIsland(opt),
+            onClick: () => onIslandChange(opt),
           }))}
         />
         {!compactToolbar && <div className="divider" />}

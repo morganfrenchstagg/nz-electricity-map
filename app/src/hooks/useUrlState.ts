@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Generator, GeneratorNode, SelectedNode, Substation } from '../types'
+import type { Generator, GeneratorNode, IslandView, SelectedNode, Substation } from '../types'
 import { periodMode } from './useDispatchData'
 import type { DateMode } from './useDispatchData'
 import { FIRST_DAY } from './useAggregates'
@@ -31,6 +31,7 @@ export type ViewMode = 'generation' | 'offers'
 //                   year, or the "YYYY-MM-DD" day it starts (see utils/compare)
 //   ?view=offers    the generator panel's Offers view, with
 //   ?tp=            its trading period
+//   ?island=        the grid overview's island: north | south (all of NZ by default)
 //   ?fuels=         the grid overview's fuels, when not all of them
 //   ?chart=line     the charts' lines in place of stacks, and any other chart
 //                   setting that isn't its default under its own param (see chartSettings)
@@ -48,12 +49,16 @@ const PARAMS = [
   'compare',
   'view',
   'tp',
+  'island',
   'fuels',
   ...CHART_SETTING_PARAMS,
   'expanded',
 ]
 
 const PERIOD_MODES = ['today', 'recent', 'last90', 'lastYear', '5y', 'all'] as const
+
+// Each island's ?island=
+const ISLAND_PARAMS: Record<Exclude<IslandView, 'all'>, string> = { NI: 'north', SI: 'south' }
 
 interface UrlState {
   node: string | null
@@ -63,6 +68,7 @@ interface UrlState {
   compare: Compare | null
   viewMode: ViewMode
   tradingPeriod: number
+  island: IslandView
   activeFuels: Set<string> | null
   chartSettings: ChartSettings
   expanded: boolean
@@ -90,6 +96,7 @@ function readUrl(): UrlState {
   const viewMode = p.get('view') === 'offers' ? 'offers' : 'generation'
   const tp = parseInt(p.get('tp') ?? '', 10)
   const fuels = p.get('fuels')
+  const island = (['NI', 'SI'] as const).find((code) => ISLAND_PARAMS[code] === p.get('island')) ?? 'all'
   return {
     node: pathNode ?? p.get('node'),
     nodePath: pathNode ? window.location.pathname : null,
@@ -102,6 +109,7 @@ function readUrl(): UrlState {
     compare: parseCompare(p.get('compare')),
     viewMode,
     tradingPeriod: viewMode === 'offers' && !isNaN(tp) ? tp : 1,
+    island,
     activeFuels: fuels ? new Set(fuels.split(',').filter(Boolean)) : null,
     chartSettings: readChartSettings(p),
     expanded: p.get('expanded') === 'true',
@@ -131,6 +139,7 @@ function writeUrl(state: UrlState) {
     p.set('view', 'offers')
     p.set('tp', String(state.tradingPeriod))
   }
+  if (state.island !== 'all') p.set('island', ISLAND_PARAMS[state.island])
   if (state.activeFuels) p.set('fuels', [...state.activeFuels].join(','))
   writeChartSettings(state.chartSettings, p)
   if (state.expanded) p.set('expanded', 'true')
@@ -202,6 +211,7 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
   const [compare, setCompare] = useState(initial.compare)
   const [viewMode, setViewModeState] = useState(initial.viewMode)
   const [tradingPeriod, setTradingPeriod] = useState(initial.tradingPeriod)
+  const [island, setIsland] = useState(initial.island)
   const [activeFuels, setActiveFuels] = useState(initial.activeFuels)
   const [chartSettings, setChartSettings] = useState(initial.chartSettings)
   const [expanded, setExpanded] = useState(initial.expanded)
@@ -257,12 +267,25 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
       compare,
       viewMode,
       tradingPeriod,
+      island,
       activeFuels,
       chartSettings,
       expanded,
       pipelineOpen,
     })
-  }, [node, nodePath, dateMode, compare, viewMode, tradingPeriod, activeFuels, chartSettings, expanded, pipelineOpen])
+  }, [
+    node,
+    nodePath,
+    dateMode,
+    compare,
+    viewMode,
+    tradingPeriod,
+    island,
+    activeFuels,
+    chartSettings,
+    expanded,
+    pipelineOpen,
+  ])
 
   return {
     selectedNode,
@@ -276,6 +299,8 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
     setViewMode,
     tradingPeriod,
     setTradingPeriod,
+    island,
+    setIsland,
     activeFuels,
     setActiveFuels,
     chartSettings,

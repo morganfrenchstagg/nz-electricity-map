@@ -46,6 +46,8 @@ export default function App() {
     setViewMode,
     tradingPeriod,
     setTradingPeriod,
+    island,
+    setIsland,
     activeFuels,
     setActiveFuels,
     chartSettings,
@@ -260,6 +262,8 @@ export default function App() {
         expanded={isMobile ? true : expanded}
         onExpandedChange={setExpanded}
         isMobile={isMobile}
+        island={island}
+        onIslandChange={setIsland}
         activeFuels={activeFuels}
         onActiveFuelsChange={setActiveFuels}
         chartSettings={chartSettings}

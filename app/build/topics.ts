@@ -539,6 +539,7 @@ ${retiredList(ctx, retired)}`
     `${name} Electricity: Generation, Demand & Stations | ${SITE_NAME}`,
     description,
     content,
+    `/?island=${code === 'NI' ? 'north' : 'south'}`,
   )
 }
 
