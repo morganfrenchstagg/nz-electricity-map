@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -6,6 +6,7 @@ import { useDefinitions } from '../hooks/useDefinitions'
 import { useOutages } from '../hooks/useOutages'
 import { isLiveMode, isPastMode, periodOf } from '../hooks/useDispatchData'
 import type { DateMode } from '../hooks/useDispatchData'
+import type { MapStyle } from '../hooks/useUrlState'
 import { generatorsToGeoJson, substationsToGeoJson, underConstructionToGeoJson } from '../utils/geo'
 import type { UnderConstructionUnit } from '../utils/geo'
 import { underConstruction } from '../data/underConstruction'
@@ -102,6 +103,9 @@ interface Props {
   // The generators in service during it are on the map, with its outages (see useOutages)
   dateMode: DateMode
   isMobile?: boolean
+  // Kept in the URL
+  mapStyle: MapStyle
+  onMapStyleChange: (style: MapStyle) => void
 }
 
 export default function Map({
@@ -117,12 +121,14 @@ export default function Map({
   recentData,
   dateMode,
   isMobile = false,
+  mapStyle,
+  onMapStyleChange,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   // Whether the map has zoomed in on openedGenerator
   const zoomedInRef = useRef(false)
-  const [showAerial, setShowAerial] = useState(false)
+  const showAerial = mapStyle === 'satellite'
   const { generators, substations } = useDefinitions()
   const generatorsRef = useRef<Generator[]>(generators)
   const substationsRef = useRef<Substation[]>(substations)
@@ -641,13 +647,9 @@ export default function Map({
         className="toggle-group toggle-group--map"
         style={{ position: 'absolute', top: 10, left: panelInset + 10, zIndex: 10 }}
       >
-        {(['street', 'aerial'] as const).map((mode) => (
-          <button
-            key={mode}
-            onClick={() => setShowAerial(mode === 'aerial')}
-            aria-pressed={(mode === 'aerial') === showAerial}
-          >
-            {mode === 'street' ? 'Street' : 'Satellite'}
+        {(['street', 'satellite'] as const).map((style) => (
+          <button key={style} onClick={() => onMapStyleChange(style)} aria-pressed={style === mapStyle}>
+            {style === 'street' ? 'Street' : 'Satellite'}
           </button>
         ))}
       </div>

@@ -88,19 +88,32 @@ export function usePriorNodeData(
   })
 }
 
+// A pick of a node's codes kept outside the panel, e.g. in the URL (see
+// useUrlState): null for all of them. Whatever keeps it starts it again at all
+// of them when the node changes.
+export interface KeptCodes {
+  codes: Set<string> | null
+  onChange: (codes: Set<string> | null) => void
+}
+
 // Which of a node's codes are charted: all of them until the user picks, and
 // again whenever the node changes. With fewer than two codes there are no
-// buttons to pick with, so a pick made before, e.g. on another day, is set aside.
-export function useCodeSelection(allCodes: string[], node: object) {
-  const [activeCodes, setActiveCodes] = useState<Set<string> | null>(null)
-  const effectiveCodes = useMemo(
-    () => (activeCodes && allCodes.length > 1 ? activeCodes : new Set(allCodes)),
-    [activeCodes, allCodes],
-  )
+// buttons to pick with, so a pick made before, e.g. on another day, is set
+// aside, as is one of none of the codes there are, e.g. a link's mistyped.
+export function useCodeSelection(allCodes: string[], node: object, kept?: KeptCodes) {
+  const [ownCodes, setOwnCodes] = useState<Set<string> | null>(null)
+  const activeCodes = kept ? kept.codes : ownCodes
+  const setActiveCodes = kept ? kept.onChange : setOwnCodes
+  const effectiveCodes = useMemo(() => {
+    if (!activeCodes || allCodes.length <= 1) return new Set(allCodes)
+    const picked = allCodes.filter((code) => activeCodes.has(code))
+    return picked.length === 0 && activeCodes.size > 0 ? new Set(allCodes) : new Set(picked)
+  }, [activeCodes, allCodes])
 
+  const isKept = kept !== undefined
   useEffect(() => {
-    setActiveCodes(null)
-  }, [node])
+    if (!isKept) setOwnCodes(null)
+  }, [node, isKept])
 
   // Shows or hides a code. Hiding the only series showing shows every code
   // again; `othersShown` says another series still is, e.g. a substation's Total.

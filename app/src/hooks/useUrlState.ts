@@ -8,8 +8,16 @@ import type { ChartSettings } from '../utils/chartSettings'
 import { generatorSlug, isHistoricPath, nodeParamOfPath, stationPath, substationSlug } from '../utils/stationPaths'
 import { parseCompare } from '../utils/compare'
 import type { Compare } from '../utils/compare'
+import {
+  DEFAULT_PIPELINE_FILTERS,
+  PIPELINE_PARAMS,
+  readPipelineFilters,
+  writePipelineFilters,
+} from '../utils/pipelineFilters'
+import type { PipelineFilters } from '../utils/pipelineFilters'
 
 export type ViewMode = 'generation' | 'offers'
+export type MapStyle = 'street' | 'satellite'
 
 // Everything a link carries, in the order it's written:
 //   /generator/huntly, /substation/otahuhu or /hvdc
@@ -31,12 +39,16 @@ export type ViewMode = 'generation' | 'offers'
 //                   year, or the "YYYY-MM-DD" day it starts (see utils/compare)
 //   ?view=offers    the generator panel's Offers view, with
 //   ?tp=            its trading period
+//   ?units=         a station panel's units or buses charted, when not all of them
 //   ?island=        the grid overview's island: north | south (all of NZ by default)
 //   ?fuels=         the grid overview's fuels, when not all of them
 //   ?chart=line     the charts' lines in place of stacks, and any other chart
 //                   setting that isn't its default under its own param (see chartSettings)
+//   ?map=satellite  the map's aerial imagery, in place of its streets
 //   ?expanded=true  the panel is expanded
-//   /pipeline       the pipeline modal is open, in place of the station's path
+//   /pipeline       the pipeline modal is open, in place of the station's path, with
+//   ?projectFuels=, ?statuses=, ?years=, ?operators= and ?sort=
+//                   its filters and sort (see pipelineFilters)
 // Any other params the link had (e.g. utm_source, or a flag in featureFlags.ts)
 // are kept, after these.
 const PARAMS = [
@@ -49,10 +61,13 @@ const PARAMS = [
   'compare',
   'view',
   'tp',
+  'units',
   'island',
   'fuels',
   ...CHART_SETTING_PARAMS,
+  'map',
   'expanded',
+  ...PIPELINE_PARAMS,
 ]
 
 const PERIOD_MODES = ['today', 'recent', 'last90', 'lastYear', '5y', 'all'] as const
@@ -68,11 +83,15 @@ interface UrlState {
   compare: Compare | null
   viewMode: ViewMode
   tradingPeriod: number
+  // The open station's units or buses charted, or null for all of them
+  units: Set<string> | null
   island: IslandView
   activeFuels: Set<string> | null
   chartSettings: ChartSettings
+  mapStyle: MapStyle
   expanded: boolean
   pipelineOpen: boolean
+  pipelineFilters: PipelineFilters
 }
 
 function readUrl(): UrlState {
@@ -96,6 +115,7 @@ function readUrl(): UrlState {
   const viewMode = p.get('view') === 'offers' ? 'offers' : 'generation'
   const tp = parseInt(p.get('tp') ?? '', 10)
   const fuels = p.get('fuels')
+  const units = p.get('units')
   const island = (['NI', 'SI'] as const).find((code) => ISLAND_PARAMS[code] === p.get('island')) ?? 'all'
   return {
     node: pathNode ?? p.get('node'),
@@ -109,11 +129,14 @@ function readUrl(): UrlState {
     compare: parseCompare(p.get('compare')),
     viewMode,
     tradingPeriod: viewMode === 'offers' && !isNaN(tp) ? tp : 1,
+    units: units ? new Set(units.split(',').filter(Boolean)) : null,
     island,
     activeFuels: fuels ? new Set(fuels.split(',').filter(Boolean)) : null,
     chartSettings: readChartSettings(p),
+    mapStyle: p.get('map') === 'satellite' ? 'satellite' : 'street',
     expanded: p.get('expanded') === 'true',
     pipelineOpen: window.location.pathname === '/pipeline',
+    pipelineFilters: readPipelineFilters(p),
   }
 }
 
@@ -139,10 +162,13 @@ function writeUrl(state: UrlState) {
     p.set('view', 'offers')
     p.set('tp', String(state.tradingPeriod))
   }
+  if (state.node && state.units) p.set('units', [...state.units].join(','))
   if (state.island !== 'all') p.set('island', ISLAND_PARAMS[state.island])
   if (state.activeFuels) p.set('fuels', [...state.activeFuels].join(','))
   writeChartSettings(state.chartSettings, p)
+  if (state.mapStyle === 'satellite') p.set('map', 'satellite')
   if (state.expanded) p.set('expanded', 'true')
+  if (state.pipelineOpen) writePipelineFilters(state.pipelineFilters, p)
   for (const [key, value] of new URLSearchParams(window.location.search)) {
     if (!PARAMS.includes(key)) p.append(key, value)
   }
@@ -211,11 +237,14 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
   const [compare, setCompare] = useState(initial.compare)
   const [viewMode, setViewModeState] = useState(initial.viewMode)
   const [tradingPeriod, setTradingPeriod] = useState(initial.tradingPeriod)
+  const [units, setUnits] = useState(initial.units)
   const [island, setIsland] = useState(initial.island)
   const [activeFuels, setActiveFuels] = useState(initial.activeFuels)
   const [chartSettings, setChartSettings] = useState(initial.chartSettings)
+  const [mapStyle, setMapStyle] = useState(initial.mapStyle)
   const [expanded, setExpanded] = useState(initial.expanded)
   const [pipelineOpen, setPipelineOpen] = useState(initial.pipelineOpen)
+  const [pipelineFilters, setPipelineFilters] = useState(initial.pipelineFilters)
   // The generator the URL opened at, once it's found, which the map zooms in on
   // (see Map). Picking another node does away with it, but closing the panel
   // doesn't, as on mobile that's the way to the map.
@@ -228,7 +257,7 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
   }, [])
 
   // The Offers view belongs to the generator panel, so goes when it does
-  const selectNode = useCallback(
+  const showNode = useCallback(
     (node: SelectedNode) => {
       setLinkedNode(null)
       setLinkedPath(null)
@@ -239,17 +268,36 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
     },
     [setViewMode],
   )
+  // Another node's picked with all its units charted. The link's node keeps the link's.
+  const selectNode = useCallback(
+    (node: SelectedNode) => {
+      setUnits(null)
+      showNode(node)
+    },
+    [showNode],
+  )
 
   useEffect(() => {
     if (linkedNode === null || (generators.length === 0 && substations.length === 0)) return
     const node = resolveNode(linkedNode, generators, substations)
-    selectNode(node)
+    showNode(node)
     if (node?.kind === 'generator') setOpenedGenerator(node)
-  }, [linkedNode, generators, substations, selectNode])
+  }, [linkedNode, generators, substations, showNode])
 
-  // Back from /pipeline closes the pipeline modal
+  // The pipeline opens with every project, unless a link gave filters, so
+  // closing it clears them
+  const openPipeline = useCallback((open: boolean) => {
+    setPipelineOpen(open)
+    if (!open) setPipelineFilters(DEFAULT_PIPELINE_FILTERS)
+  }, [])
+
+  // Back from /pipeline closes the pipeline modal, and Forward opens it again
+  // with the filters it had
   useEffect(() => {
-    const onPopState = () => setPipelineOpen(window.location.pathname === '/pipeline')
+    const onPopState = () => {
+      setPipelineOpen(window.location.pathname === '/pipeline')
+      setPipelineFilters(readPipelineFilters(new URLSearchParams(window.location.search)))
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
@@ -267,11 +315,14 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
       compare,
       viewMode,
       tradingPeriod,
+      units,
       island,
       activeFuels,
       chartSettings,
+      mapStyle,
       expanded,
       pipelineOpen,
+      pipelineFilters,
     })
   }, [
     node,
@@ -280,11 +331,14 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
     compare,
     viewMode,
     tradingPeriod,
+    units,
     island,
     activeFuels,
     chartSettings,
+    mapStyle,
     expanded,
     pipelineOpen,
+    pipelineFilters,
   ])
 
   return {
@@ -299,15 +353,21 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
     setViewMode,
     tradingPeriod,
     setTradingPeriod,
+    units,
+    setUnits,
     island,
     setIsland,
     activeFuels,
     setActiveFuels,
     chartSettings,
     setChartSettings,
+    mapStyle,
+    setMapStyle,
     expanded,
     setExpanded,
     pipelineOpen,
-    setPipelineOpen,
+    setPipelineOpen: openPipeline,
+    pipelineFilters,
+    setPipelineFilters,
   }
 }

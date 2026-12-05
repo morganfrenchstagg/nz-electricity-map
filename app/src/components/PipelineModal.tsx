@@ -1,8 +1,9 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { underConstruction } from '../data/underConstruction'
 import type { UnderConstructionNode } from '../types'
 import { fuelColour, statusColour } from '../utils/colours'
 import { formatMonthYear } from '../utils/format'
+import type { PipelineFilters, PipelineSortCol, PipelineSortDir } from '../utils/pipelineFilters'
 import FilterDropdown from './FilterDropdown'
 
 const STATUS_ORDER = ['Commissioning', 'Pre-Commissioning', 'Under Construction', 'Early Works', 'Committed']
@@ -13,10 +14,7 @@ const ALL_YEARS = [
   ...new Set(underConstruction.map((n) => n.openBy?.slice(0, 4)).filter((y): y is string => !!y)),
 ].sort()
 
-type SortCol = 'name' | 'fuel' | 'operator' | 'status' | 'capacity' | 'generation' | 'cost' | 'openBy'
-type SortDir = 'asc' | 'desc'
-
-function sortRows(rows: UnderConstructionNode[], col: SortCol, dir: SortDir): UnderConstructionNode[] {
+function sortRows(rows: UnderConstructionNode[], col: PipelineSortCol, dir: PipelineSortDir): UnderConstructionNode[] {
   const sign = dir === 'asc' ? 1 : -1
   return [...rows].sort((a, b) => {
     let cmp = 0
@@ -36,24 +34,29 @@ function sortRows(rows: UnderConstructionNode[], col: SortCol, dir: SortDir): Un
   })
 }
 
+// The values picked of a filter's options. A link's can have others, which pick nothing.
+function picked(values: Set<string>, options: readonly string[]): Set<string> {
+  return new Set(options.filter((o) => values.has(o)))
+}
+
 interface Props {
+  // Kept in the URL (see useUrlState)
+  filters: PipelineFilters
+  onFiltersChange: (filters: PipelineFilters) => void
   onClose: () => void
 }
 
-export default function PipelineModal({ onClose }: Props) {
-  const [fuels, setFuels] = useState<Set<string>>(new Set())
-  const [years, setYears] = useState<Set<string>>(new Set())
-  const [operators, setOperators] = useState<Set<string>>(new Set())
-  const [statuses, setStatuses] = useState<Set<string>>(new Set())
-  const [sortCol, setSortCol] = useState<SortCol>('openBy')
-  const [sortDir, setSortDir] = useState<SortDir>('asc')
+export default function PipelineModal({ filters, onFiltersChange, onClose }: Props) {
+  const { sortCol, sortDir } = filters
+  const fuels = useMemo(() => picked(filters.fuels, ALL_FUELS), [filters.fuels])
+  const years = useMemo(() => picked(filters.years, ALL_YEARS), [filters.years])
+  const operators = useMemo(() => picked(filters.operators, ALL_OPERATORS), [filters.operators])
+  const statuses = useMemo(() => picked(filters.statuses, STATUS_ORDER), [filters.statuses])
+  const set = (changes: Partial<PipelineFilters>) => onFiltersChange({ ...filters, ...changes })
 
-  function handleSort(col: SortCol) {
-    if (col === sortCol) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-    else {
-      setSortCol(col)
-      setSortDir('asc')
-    }
+  function handleSort(col: PipelineSortCol) {
+    if (col === sortCol) set({ sortDir: sortDir === 'asc' ? 'desc' : 'asc' })
+    else set({ sortCol: col, sortDir: 'asc' })
   }
 
   useEffect(() => {
@@ -107,16 +110,16 @@ export default function PipelineModal({ onClose }: Props) {
             label="Fuel"
             options={ALL_FUELS}
             active={fuels}
-            onToggle={(v) => setFuels(toggle(fuels, v))}
-            onClear={() => setFuels(new Set())}
+            onToggle={(v) => set({ fuels: toggle(fuels, v) })}
+            onClear={() => set({ fuels: new Set() })}
             swatch={(fuel) => ({ background: fuelColour(fuel), borderRadius: '50%' })}
           />
           <FilterDropdown
             label="Status"
             options={STATUS_ORDER}
             active={statuses}
-            onToggle={(v) => setStatuses(toggle(statuses, v))}
-            onClear={() => setStatuses(new Set())}
+            onToggle={(v) => set({ statuses: toggle(statuses, v) })}
+            onClear={() => set({ statuses: new Set() })}
             swatch={(status) => ({
               background: statusColour(status).bg,
               border: `1px solid ${statusColour(status).text}`,
@@ -126,24 +129,19 @@ export default function PipelineModal({ onClose }: Props) {
             label="Year"
             options={ALL_YEARS}
             active={years}
-            onToggle={(v) => setYears(toggle(years, v))}
-            onClear={() => setYears(new Set())}
+            onToggle={(v) => set({ years: toggle(years, v) })}
+            onClear={() => set({ years: new Set() })}
           />
           <FilterDropdown
             label="Operator"
             options={ALL_OPERATORS}
             active={operators}
-            onToggle={(v) => setOperators(toggle(operators, v))}
-            onClear={() => setOperators(new Set())}
+            onToggle={(v) => set({ operators: toggle(operators, v) })}
+            onClear={() => set({ operators: new Set() })}
           />
           {hasFilters && (
             <button
-              onClick={() => {
-                setFuels(new Set())
-                setYears(new Set())
-                setOperators(new Set())
-                setStatuses(new Set())
-              }}
+              onClick={() => set({ fuels: new Set(), years: new Set(), operators: new Set(), statuses: new Set() })}
               style={{
                 background: 'none',
                 border: 'none',
@@ -337,11 +335,11 @@ function SortTh({
   onSort,
   align = 'left',
 }: {
-  col: SortCol
+  col: PipelineSortCol
   label: string
-  sortCol: SortCol
-  sortDir: SortDir
-  onSort: (col: SortCol) => void
+  sortCol: PipelineSortCol
+  sortDir: PipelineSortDir
+  onSort: (col: PipelineSortCol) => void
   align?: 'left' | 'right'
 }) {
   const active = sortCol === col

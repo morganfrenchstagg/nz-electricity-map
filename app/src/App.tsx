@@ -46,16 +46,22 @@ export default function App() {
     setViewMode,
     tradingPeriod,
     setTradingPeriod,
+    units,
+    setUnits,
     island,
     setIsland,
     activeFuels,
     setActiveFuels,
     chartSettings,
     setChartSettings,
+    mapStyle,
+    setMapStyle,
     expanded,
     setExpanded,
     pipelineOpen,
     setPipelineOpen,
+    pipelineFilters,
+    setPipelineFilters,
   } = useUrlState(generators, substations)
   const [gridPanelVisible, setGridPanelVisible] = useState(true)
   const leftPanelOpen = selectedNode !== null || gridPanelVisible
@@ -220,6 +226,8 @@ export default function App() {
             recentData={recentData}
             dateMode={dateMode}
             isMobile={isMobile}
+            mapStyle={mapStyle}
+            onMapStyleChange={setMapStyle}
           />
         </Suspense>
       ) : (
@@ -227,7 +235,7 @@ export default function App() {
       )}
       {selectedNode &&
         (selectedNode.kind === 'substation' || selectedNode.kind === 'substations' ? (
-          <SubstationPanel node={selectedNode} {...nodePanelProps} />
+          <SubstationPanel node={selectedNode} {...nodePanelProps} units={units} onUnitsChange={setUnits} />
         ) : selectedNode.kind === 'hvdc' ? (
           <HvdcPanel node={selectedNode} {...nodePanelProps} />
         ) : (
@@ -240,6 +248,8 @@ export default function App() {
             onTradingPeriodChange={setTradingPeriod}
             chartSettings={chartSettings}
             onChartSettingsChange={setChartSettings}
+            units={units}
+            onUnitsChange={setUnits}
           />
         ))}
       <GridOverviewPanel
@@ -270,6 +280,8 @@ export default function App() {
         onChartSettingsChange={setChartSettings}
         pipelineOpen={pipelineOpen}
         onPipelineOpenChange={setPipelineOpen}
+        pipelineFilters={pipelineFilters}
+        onPipelineFiltersChange={setPipelineFilters}
       />
       {!selectedNode && !gridPanelVisible && (
         <button

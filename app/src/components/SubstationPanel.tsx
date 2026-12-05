@@ -137,6 +137,9 @@ function distributedSolarSeries(
 
 interface Props extends NodePanelProps {
   node: SubstationNode
+  // The buses and generators charted, or null for all of them, kept in the URL
+  units: Set<string> | null
+  onUnitsChange: (units: Set<string> | null) => void
 }
 
 // A substation's load by bus, and the generators connected there, or several
@@ -153,6 +156,8 @@ export default function SubstationPanel({
   loading,
   error,
   onNodeChange,
+  units,
+  onUnitsChange,
   ...panel
 }: Props) {
   const substations = useMemo(() => substationsOf(node), [node])
@@ -212,7 +217,10 @@ export default function SubstationPanel({
     queryNodes: siteIds,
     getCodes,
   })
-  const { effectiveCodes, setActiveCodes, toggleCode } = useCodeSelection(allCodes, node)
+  const { effectiveCodes, setActiveCodes, toggleCode } = useCodeSelection(allCodes, node, {
+    codes: units,
+    onChange: onUnitsChange,
+  })
   // The earlier period the view's compared with, charted as dotted lines
   const priorNode = usePriorNodeData(prior, dateMode, { queryNodes: siteIds, getCodes })
   const priorChartData = prior && priorNode.chartData

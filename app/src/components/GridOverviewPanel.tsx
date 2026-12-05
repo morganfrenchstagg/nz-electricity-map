@@ -52,6 +52,7 @@ import {
 import { energyUnit, formatMW, MW_UNIT, PERCENT_UNIT } from '../utils/format'
 import type { DisplayUnit } from '../utils/format'
 import type { ChartSettings } from '../utils/chartSettings'
+import type { PipelineFilters } from '../utils/pipelineFilters'
 import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
@@ -304,6 +305,8 @@ interface Props extends PanelProps {
   onChartSettingsChange: (settings: ChartSettings) => void
   pipelineOpen: boolean
   onPipelineOpenChange: (open: boolean) => void
+  pipelineFilters: PipelineFilters
+  onPipelineFiltersChange: (filters: PipelineFilters) => void
 }
 
 export default function GridOverviewPanel({
@@ -325,6 +328,8 @@ export default function GridOverviewPanel({
   onChartSettingsChange,
   pipelineOpen,
   onPipelineOpenChange,
+  pipelineFilters,
+  onPipelineFiltersChange,
   ...panel
 }: Props) {
   const { generators, substations } = useDefinitions()
@@ -970,7 +975,13 @@ export default function GridOverviewPanel({
             onClose={() => setPickerOpen(false)}
           />
         )}
-        {pipelineOpen && <PipelineModal onClose={() => onPipelineOpenChange(false)} />}
+        {pipelineOpen && (
+          <PipelineModal
+            filters={pipelineFilters}
+            onFiltersChange={onPipelineFiltersChange}
+            onClose={() => onPipelineOpenChange(false)}
+          />
+        )}
       </Suspense>
 
       {/* Island + date picker toolbar */}

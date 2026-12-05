@@ -73,6 +73,9 @@ interface Props extends NodePanelProps {
   // How the Generation view's chart shows the units, shared with GridOverviewPanel's
   chartSettings: ChartSettings
   onChartSettingsChange: (settings: ChartSettings) => void
+  // The Generation view's units charted, or null for all of them, kept in the URL
+  units: Set<string> | null
+  onUnitsChange: (units: Set<string> | null) => void
 }
 
 // A generator's units, or several generators', against their capacity and
@@ -95,6 +98,8 @@ export default function GeneratorPanel({
   onTradingPeriodChange,
   chartSettings,
   onChartSettingsChange,
+  units,
+  onUnitsChange,
   ...panel
 }: Props) {
   const outages = useOutages(dateMode)
@@ -130,7 +135,7 @@ export default function GeneratorPanel({
     movedNodes: adapter.movedNodes,
     getCodes: adapter.getCodes,
   })
-  const generationSelection = useCodeSelection(allCodes, node)
+  const generationSelection = useCodeSelection(allCodes, node, { codes: units, onChange: onUnitsChange })
   const { effectiveCodes } = generationSelection
   // The earlier period the view's compared with, charted as dotted lines
   const priorNode = usePriorNodeData(prior, dateMode, {
