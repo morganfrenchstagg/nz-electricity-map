@@ -101,15 +101,7 @@ body,
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    'Noto Sans',
-    Arial,
-    sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
 }
 
 /* Buttons and inputs don't inherit this, so their classes set their own size */
