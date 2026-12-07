@@ -1,3 +1,4 @@
+import type { Feature, FeatureCollection } from 'geojson'
 import type { Generator, Substation, UnderConstructionNode, Unit } from '../types'
 import { inServiceDuring, isCharging, isCommissioning } from './generators'
 import type { Period } from './time'
@@ -15,8 +16,8 @@ export function generatorsToGeoJson(
   generators: Generator[],
   period: Period,
   dispatching?: Set<string>,
-): GeoJSON.FeatureCollection {
-  const features: GeoJSON.Feature[] = generators
+): FeatureCollection {
+  const features: Feature[] = generators
     .filter((g) => isOnMap(g, period, dispatching))
     .map((g) => {
       const activeUnits = g.units.filter((u) => isShown(u, period, dispatching))
@@ -50,8 +51,8 @@ export function generatorsToGeoJson(
   return { type: 'FeatureCollection', features }
 }
 
-export function substationsToGeoJson(substations: Substation[]): GeoJSON.FeatureCollection {
-  const features: GeoJSON.Feature[] = substations.map((s) => ({
+export function substationsToGeoJson(substations: Substation[]): FeatureCollection {
+  const features: Feature[] = substations.map((s) => ({
     type: 'Feature',
     geometry: {
       type: 'Point',
@@ -105,7 +106,7 @@ export function underConstructionToGeoJson(
   generators: Generator[],
   period: Period,
   dispatching?: Set<string>,
-): GeoJSON.FeatureCollection {
+): FeatureCollection {
   // Nodes whose site matches a generator on the map are shown in the generator tooltip instead
   const generatorSites = new Set(generators.filter((g) => isOnMap(g, period, dispatching)).map((g) => g.site))
 
@@ -154,7 +155,7 @@ export function underConstructionToGeoJson(
     }
   }
 
-  const features: GeoJSON.Feature[] = [...grouped].map(([id, { lat, long, name, fuel, units }]) => ({
+  const features: Feature[] = [...grouped].map(([id, { lat, long, name, fuel, units }]) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [long, lat] },
     properties: {

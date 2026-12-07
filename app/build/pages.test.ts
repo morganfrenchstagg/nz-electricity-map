@@ -328,7 +328,7 @@ describe('renderPage', () => {
     const links: { href?: string; rel?: string; as?: string; crossOrigin?: string }[] = []
     const document = { createElement: () => ({}), head: { appendChild: (link: object) => links.push(link) } }
     // Runs the page's own script, as the browser would, with a stand-in location and document
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    // oxlint-disable-next-line typescript/no-implied-eval
     const run = new Function('location', 'document', script[1]) as (location: object, doc: object) => void
     run({ search }, document)
     for (const link of links) expect(link).toMatchObject({ rel: 'preload', as: 'fetch', crossOrigin: 'anonymous' })

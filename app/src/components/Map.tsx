@@ -500,7 +500,7 @@ export default function Map({
     mapRef.current = map
     return () => map.remove()
     // The map is built once; initialView and openedGenerator are only where it starts
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {

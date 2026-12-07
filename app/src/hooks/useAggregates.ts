@@ -296,7 +296,7 @@ export function useAggregates(
     return () => {
       cancelled = true
     }
-  }, [nodesKey, modeKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [nodesKey, modeKey]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   return { aggregateData: result?.modeKey === modeKey ? result.data : null, loading, error }
 }
