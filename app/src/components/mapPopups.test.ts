@@ -263,18 +263,24 @@ describe('linesPopupHtml', () => {
     })
   const transfer = { mw: 600, inLimit: 1200, outLimit: 850 }
 
-  it('lists each of the lines, the most flow first, with where it flows', () => {
-    const html = text(linesPopupHtml(null, network, north(120, 310.4))!)
+  it('lists each of the lines, the most flow first, with where it flows, and totals them as shown', () => {
+    const html = text(linesPopupHtml(null, network, north(120.4, 310.4))!)
     expect(html).toMatch(
-      /Haywards – Bunnythorpe B 220 kV Haywards → Bunnythorpe 310 MW Haywards – Bunnythorpe A 220 kV Haywards → Bunnythorpe 120 MW Flows estimated/,
+      /Haywards – Bunnythorpe B 220 kV Haywards → Bunnythorpe 310 MW Haywards – Bunnythorpe A 220 kV Haywards → Bunnythorpe 120 MW Total 430 MW Flows estimated/,
     )
   })
 
-  it('puts the HVDC first where it runs alongside them', () => {
+  it('puts the HVDC first where it runs alongside them, and leaves it out of the total', () => {
     const html = text(linesPopupHtml(transfer, network, north(-80, -90))!)
     expect(html).toMatch(
-      /HVDC Inter-Island Link .* 600 MW .* Haywards – Bunnythorpe B 220 kV Bunnythorpe → Haywards 90 MW .* Bunnythorpe → Haywards 80 MW/,
+      /HVDC Inter-Island Link .* 600 MW .* Haywards – Bunnythorpe B 220 kV Bunnythorpe → Haywards 90 MW .* Bunnythorpe → Haywards 80 MW Total 170 MW/,
     )
+  })
+
+  it('totals lines whichever way each flows, and has no total for one line', () => {
+    expect(text(linesPopupHtml(null, network, north(100, -50))!)).toContain(' Total 150 MW ')
+    const one = north(100, 0).filter(({ mw }) => mw !== 0)
+    expect(text(linesPopupHtml(transfer, network, one)!)).not.toContain('Total')
   })
 
   it('shows the HVDC on its own as usual, and nothing without its flow or a line', () => {

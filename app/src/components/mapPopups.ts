@@ -361,21 +361,29 @@ function lineFlowHtml(network: GridNetwork, index: number, mw: number): string {
 
 // The lines under the cursor, which can be several where they run close
 // together: the HVDC's flow, if it's one of them and has a `transfer`, then
-// each of the line `sections`' estimated flows, the most first. Null with none.
+// each of the line `sections`' estimated flows, the most first. Several lines
+// are totalled, whichever way each flows, from their MW as shown so the total
+// adds up; the HVDC's flow is its own. Null with none.
 export function linesPopupHtml(
   transfer: HvdcTransfer | null,
   network: GridNetwork | null,
   sections: { index: number; mw: number }[],
 ): string | null {
-  const lines = network
-    ? [...sections]
-        .sort((a, b) => Math.abs(b.mw) - Math.abs(a.mw))
-        .map(({ index, mw }) => lineFlowHtml(network, index, mw))
-    : []
-  if (lines.length === 0) return transfer && hvdcPopupHtml(transfer)
+  const shown = network ? [...sections].sort((a, b) => Math.abs(b.mw) - Math.abs(a.mw)) : []
+  if (!network || shown.length === 0) return transfer && hvdcPopupHtml(transfer)
+  const lines = shown.map(({ index, mw }) => lineFlowHtml(network, index, mw))
   const blocks = [...(transfer ? [hvdcPopupHtml(transfer)] : []), ...lines]
+  const totalMW = shown.reduce((sum, { mw }) => sum + Math.round(Math.abs(mw)), 0)
+  const totalRow =
+    lines.length > 1
+      ? `<div style="border-top:1px solid var(--color-divider);margin-top:var(--space-sm);padding-top:var(--space-sm);display:flex;justify-content:space-between;gap:12px">
+      <span style="color:var(--color-text-muted)">Total</span>
+      <span style="font-weight:600;white-space:nowrap">${formatMW(totalMW)}</span>
+    </div>`
+      : ''
   return `<div style="font-size:var(--font-size-sm);line-height:1.5;min-width:240px">
     ${blocks.map((block, i) => (i === 0 ? block : `<div style="border-top:1px solid var(--color-divider);margin-top:var(--space-sm);padding-top:var(--space-sm)">${block}</div>`)).join('')}
+    ${totalRow}
     <div style="margin-top:var(--space-xs);font-size:var(--font-size-2xs);color:var(--color-text-muted)">${lines.length > 1 ? 'Flows' : 'Flow'} estimated from each substation's generation and load</div>
   </div>`
 }
