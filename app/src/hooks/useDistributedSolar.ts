@@ -50,7 +50,7 @@ export function useDistributedSolar(mode: DateMode, enabled: boolean): { days: S
     if (!key) return null
     const days = solarDatesOf(mode).map(peekSolarProduction)
     return days.every((day) => day !== undefined) ? days.filter((day): day is SolarProduction => day !== null) : null
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!key) return
@@ -73,7 +73,7 @@ export function useDistributedSolar(mode: DateMode, enabled: boolean): { days: S
       cancelled = true
       stopPolling?.()
     }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   if (!key) return { days: NO_DAYS, loaded: true }
   if (fetched?.key === key)
@@ -151,7 +151,7 @@ export function useDistributedSolarEnergy(
     return () => {
       cancelled = true
     }
-  }, [modeKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [modeKey]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   if (!modeKey) return { files: NO_ENERGY, loaded: true }
   return result && result.modeKey === modeKey

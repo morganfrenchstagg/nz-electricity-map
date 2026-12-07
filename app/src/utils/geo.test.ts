@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { FeatureCollection } from 'geojson'
 import { generatorsToGeoJson, substationsToGeoJson, underConstructionToGeoJson } from './geo'
 import { nzLocalMs } from './time'
 import type { Generator, Substation, UnderConstructionNode, Unit } from '../types'
@@ -34,7 +35,7 @@ const KWD = generator('KWD', [
 const TCC = generator('TCC', [unit('SFD2201 SPL0', 350, { decomissioned: '2025-09-05T07:30:00.000Z' })])
 
 const day = (date: string) => ({ from: nzLocalMs(`${date}T00:00:00`), to: nzLocalMs(`${date}T23:59:59`) })
-const sites = (collection: GeoJSON.FeatureCollection) =>
+const sites = (collection: FeatureCollection) =>
   collection.features.map((f): unknown[] => [f.properties!.site, f.properties!.totalCapacityMW])
 
 describe('generatorsToGeoJson', () => {
