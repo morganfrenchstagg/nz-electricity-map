@@ -199,6 +199,9 @@ interface Props {
   recentData: RecentData | null
   // The generators in service during it are on the map, with its outages (see useOutages)
   dateMode: DateMode
+  // Whether the lines' estimated flows are shown, by the Power flow toggle or a link's ?flows=true
+  showFlows: boolean
+  onShowFlowsChange: (show: boolean) => void
   isMobile?: boolean
 }
 
@@ -214,6 +217,8 @@ export default function Map({
   initialView,
   recentData,
   dateMode,
+  showFlows,
+  onShowFlowsChange,
   isMobile = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -221,9 +226,10 @@ export default function Map({
   // Whether the map has zoomed in on openedGenerator
   const zoomedInRef = useRef(false)
   const [showAerial, setShowAerial] = useState(false)
-  const [showFlows, setShowFlows] = useState(false)
-  // The network's pieced together once the flows are first shown (see gridNetwork)
-  const [flowsUsed, setFlowsUsed] = useState(false)
+  // The network's pieced together once the flows are first shown (see gridNetwork),
+  // and kept for when they're shown again
+  const [flowsUsed, setFlowsUsed] = useState(showFlows)
+  if (showFlows && !flowsUsed) setFlowsUsed(true)
   const [lines, setLines] = useState<GeoJSON.FeatureCollection | null>(null)
   const { generators, substations } = useDefinitions()
   const generatorsRef = useRef<Generator[]>(generators)
@@ -906,10 +912,7 @@ export default function Map({
         </div>
         <div className="toggle-group toggle-group--map">
           <button
-            onClick={() => {
-              setShowFlows(!showFlows)
-              setFlowsUsed(true)
-            }}
+            onClick={() => onShowFlowsChange(!showFlows)}
             aria-pressed={showFlows}
             title="The estimated flow along each transmission line, from each substation's generation and load"
           >
