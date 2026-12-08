@@ -115,6 +115,33 @@ export function withGaps(points: [number, number | null][]): [number, number | n
   return result
 }
 
+// A reference line's label at its end, the point at `x`, e.g. a generator's
+// capacity. Set on the series and filtered to that point rather than on the
+// point itself: updating a chart in place, Highcharts lets go of a point's
+// own label before destroying it, leaving a copy behind wherever it was drawn.
+export function endLabel(
+  x: number,
+  text: string,
+  options: Highcharts.DataLabelsOptions = {},
+): Highcharts.DataLabelsOptions {
+  return {
+    enabled: true,
+    filter: { property: 'x', operator: '===', value: x },
+    format: text,
+    align: 'right',
+    style: {
+      color: 'var(--color-reference)',
+      fontSize: 'var(--font-size-2xs)',
+      fontWeight: 'normal',
+      textOutline: 'none',
+    },
+    crop: false,
+    overflow: 'allow',
+    x: -4,
+    ...options,
+  }
+}
+
 // The MWh `codes` generated over `rows`. Dispatch rows are MW, integrated over
 // time with the trapezoidal rule. Gaps that withGaps breaks the line at are
 // skipped rather than bridged, so missing data doesn't inflate the total.

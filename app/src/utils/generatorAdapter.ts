@@ -2,7 +2,7 @@ import type Highcharts from 'highcharts'
 import type { Generator, RecentData, Unit } from '../types'
 import type { ChartRow } from './chart'
 import type { OutageData } from '../api'
-import { isGeneratorCode, unitOfCode } from './chart'
+import { endLabel, isGeneratorCode, unitOfCode } from './chart'
 import { fuelColour, fuelFamilies, FUEL_NAME_SORT_INDEX } from './colours'
 import { formatMW } from './format'
 import {
@@ -276,31 +276,14 @@ export function createGeneratorAdapter(
       if (units.length === 0) return null
 
       const data = capacitySteps(units, outages, rows)
-      const lastIndex = data.length - 1
+      const [lastX, lastY] = data[data.length - 1]
       return {
         type: 'line',
+        // So a comparison line can't take its place as the chart's updated in place
+        id: 'capacity',
         name: 'Capacity',
-        data: data.map((point, i) => ({
-          x: point[0],
-          y: point[1],
-          dataLabels:
-            i === lastIndex
-              ? {
-                  enabled: true,
-                  format: `${capacityLabel(units)}: ${formatMW(point[1])}`,
-                  align: 'right',
-                  style: {
-                    color: 'var(--color-reference)',
-                    fontSize: 'var(--font-size-2xs)',
-                    fontWeight: 'normal',
-                    textOutline: 'none',
-                  },
-                  crop: false,
-                  overflow: 'allow' as const,
-                  x: -4,
-                }
-              : { enabled: false },
-        })),
+        data,
+        dataLabels: endLabel(lastX, `${capacityLabel(units)}: ${formatMW(lastY)}`),
         color: 'var(--color-reference)',
         dashStyle: 'Solid',
         lineWidth: 2,
@@ -416,31 +399,14 @@ export function createMultiGeneratorAdapter(
       const units = allActiveUnits.filter((u) => effectiveCodes.has(u.node))
       if (units.length === 0) return null
       const data = capacitySteps(units, outages, rows)
-      const lastIndex = data.length - 1
+      const [lastX, lastY] = data[data.length - 1]
       return {
         type: 'line',
+        // So a comparison line can't take its place as the chart's updated in place
+        id: 'capacity',
         name: 'Capacity',
-        data: data.map((point, i) => ({
-          x: point[0],
-          y: point[1],
-          dataLabels:
-            i === lastIndex
-              ? {
-                  enabled: true,
-                  format: `Capacity: ${formatMW(point[1])}`,
-                  align: 'right',
-                  style: {
-                    color: 'var(--color-reference)',
-                    fontSize: 'var(--font-size-2xs)',
-                    fontWeight: 'normal',
-                    textOutline: 'none',
-                  },
-                  crop: false,
-                  overflow: 'allow' as const,
-                  x: -4,
-                }
-              : { enabled: false },
-        })),
+        data,
+        dataLabels: endLabel(lastX, `Capacity: ${formatMW(lastY)}`),
         color: 'var(--color-reference)',
         dashStyle: 'Solid',
         lineWidth: 0.5,
