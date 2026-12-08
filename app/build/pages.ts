@@ -228,7 +228,7 @@ function stationData(g: Generator): string {
 <ul>
 <li>Through a day: ${tool('get_day_profile', day)}, or every node's from the API's ${code(`${API_URL}/dispatch/YYYY-MM-DD`)}</li>
 <li>Day by day: ${tool('get_energy', days)}, or each day of a month, in MWh, from ${code(aggregates)}</li>
-${retiredOn ? '' : `<li>Right now: ${tool('get_current_state', { group_by: 'unit' })}, or the latest 5 minutes from ${code(`${API_URL}/dispatch/latest`)}</li>\n`}</ul>
+${retiredOn ? '' : `<li>Right now: ${tool('get_current_state', { group_by: 'unit' })}, or today's intervals after a time from ${code(`${API_URL}/dispatch/YYYY-MM-DD?since=HH:MM`)}</li>\n`}</ul>
 <p>Its units' nodes in the API's data: ${nodes.map(code).join(', ')}</p>`
 }
 
