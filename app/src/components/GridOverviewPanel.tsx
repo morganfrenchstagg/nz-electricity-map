@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, lazy, Suspense } from 'react'
 import { HighchartsReact } from 'highcharts-react-official'
+import { ToggleButton } from 'react-aria-components'
 import Highcharts from 'highcharts'
 import { isAggregateMode, isLiveMode, periodOf } from '../hooks/useDispatchData'
 import type { DateMode } from '../hooks/useDispatchData'
@@ -28,7 +29,6 @@ import {
   FUEL_CODE_ORDER,
   HVDC_EXPORT_CODE,
   HVDC_IMPORT_CODE,
-  RENEWABLE_FUEL_CODES,
 } from '../utils/colours'
 import { hvdcEnergyInto, hvdcInto } from '../utils/hvdc'
 import {
@@ -64,8 +64,14 @@ import ChartDownloadButton from './ChartDownloadButton'
 import Panel, { PanelToolbar } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
+import { renewableChartOptions, renewableShares } from '../utils/renewables'
 
 type Island = 'all' | 'NI' | 'SI'
+
+// What the chart shows: each fuel's generation, or the renewable share of it
+type View = 'generation' | 'renewables'
+
+const ISLAND_NAMES: Record<Island, string> = { all: 'New Zealand', NI: 'North Island', SI: 'South Island' }
 
 // A fuel's name in the chart. The HVDC's is the island at its other end.
 function fuelLabel(fuel: string, island: Island): string {
@@ -307,6 +313,7 @@ export default function GridOverviewPanel({
   const { generators, substations } = useDefinitions()
   const lastUpdated = useLastUpdated(recentData, dateMode)
   const [island, setIsland] = useState<Island>('all')
+  const [view, setView] = useState<View>('generation')
   const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
@@ -418,6 +425,12 @@ export default function GridOverviewPanel({
     [data, fuelToIndices, hvdc, distributedSolar],
   )
 
+  // The renewable share of the generation at each time, whichever fuels are shown
+  const shares = useMemo(
+    () => (data ? renewableShares(data, fuelToIndices, distributedSolar?.values ?? []) : null),
+    [data, fuelToIndices, distributedSolar],
+  )
+
   // Memoised so the chart options below don't rebuild on every render
   const effectiveFuels = useMemo(() => activeFuels ?? new Set(fuels), [activeFuels, fuels])
 
@@ -470,8 +483,9 @@ export default function GridOverviewPanel({
   const shownDemand = demandCharted && demandShown ? demand : null
 
   // The chart, and the unit its values are in, for its CSV
-  const chart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
-    if (!data || generators.length === 0 || fuels.length === 0 || effectiveFuels.size === 0) return null
+  const generationChart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
+    if (view !== 'generation') return null
+    if (!data || !shares || generators.length === 0 || fuels.length === 0 || effectiveFuels.size === 0) return null
 
     // Each shown series' fuel, and the fuels it charts that are shown
     const shownFuels = seriesFuels.filter(isShown)
@@ -613,23 +627,6 @@ export default function GridOverviewPanel({
     // Each time's row of the data, for the tooltip's fuel totals
     const rowByMs = new Map(data.data.map((row, r) => [nzLocalMs(row[0] as string), r]))
 
-    // Build per-timestamp renewable percentage
-    const renewableIndices = [...fuelToIndices.entries()]
-      .filter(([fuel]) => RENEWABLE_FUEL_CODES.has(fuel))
-      .flatMap(([, indices]) => indices)
-    const dispatchIndices = [...fuelToIndices.entries()]
-      .filter(([fuel]) => fuel !== CHARGING_FUEL_CODE)
-      .flatMap(([, indices]) => indices)
-    // Distributed solar counts towards both, as it's charted with the rest
-    const renewablePctByMs = new Map<number, number>()
-    data.data.forEach((row, r) => {
-      const ms = nzLocalMs(row[0] as string)
-      const distributed = solarValues[r] ?? 0
-      const totalMW = dispatchIndices.reduce((s, i) => s + ((row[i] as number) || 0), distributed)
-      const renewableMW = renewableIndices.reduce((s, i) => s + ((row[i] as number) || 0), distributed)
-      renewablePctByMs.set(ms, totalMW > 0 ? (renewableMW / totalMW) * 100 : 0)
-    })
-
     // Build per-timestamp pricing lookup for Otahuhu (NI reference) and Benmore (SI reference).
     // Aggregates have no pricing.
     const otaIdx = data.series.findIndex((s) => s.startsWith('OTA'))
@@ -672,7 +669,7 @@ export default function GridOverviewPanel({
       },
       title: { text: undefined },
       ...timeChartAccessibility(
-        `${island === 'all' ? 'New Zealand' : island === 'NI' ? 'North Island' : 'South Island'} generation by fuel`,
+        `${ISLAND_NAMES[island]} generation by fuel`,
         (proportion
           ? "Each fuel's share of the total generation, stacked"
           : stacked
@@ -840,9 +837,9 @@ export default function GridOverviewPanel({
             prices?.ben != null ? `Benmore price: <b>$${prices.ben.toFixed(2)}/MWh</b>` : null,
           ].filter(Boolean)
           const priceRow = priceParts.length > 0 ? `<br/><br/><span>${priceParts.join('<br/>')}</span>` : ''
-          const renewablePct = renewablePctByMs.get(this.x)
+          const renewablePct = r === undefined ? null : shares[r].percent
           const renewableRow =
-            renewablePct != null ? `<br/><span>Renewable: <b>${Math.round(renewablePct)}%</b></span>` : ''
+            renewablePct !== null ? `<br/><span>Renewable: <b>${Math.round(renewablePct)}%</b></span>` : ''
           const priorTime = pr === undefined ? null : tooltipTime(priorMs[pr], aggregatePeriod)
           const capHeader = comparing
             ? `<th style="padding-left:var(--space-lg)">${priorTime ?? prior?.period.label ?? ''}</th>`
@@ -876,7 +873,9 @@ export default function GridOverviewPanel({
     }
     return { options, unit: proportion ? PERCENT_UNIT : unit }
   }, [
+    view,
     data,
+    shares,
     generators,
     fuels,
     seriesFuels,
@@ -897,6 +896,36 @@ export default function GridOverviewPanel({
     prior,
     priorFuels,
   ])
+
+  // The renewable share over time, with the earlier period's to compare
+  const renewablesChart = useMemo(() => {
+    if (view !== 'renewables' || !data || !shares || generators.length === 0) return null
+    const priorShares =
+      prior && priorFuels ? renewableShares(priorFuels.data, priorFuels.fuelToIndices, priorFuels.solarValues) : null
+    const priorMs = priorFuels?.data.data.map((row) => nzLocalMs(row[0] as string)) ?? []
+    return renewableChartOptions({
+      data,
+      shares,
+      place: ISLAND_NAMES[island],
+      aggregatePeriod,
+      prior:
+        prior && priorShares
+          ? {
+              period: prior.period,
+              shares: priorShares,
+              ms: priorMs,
+              aligned: alignPrior(
+                priorMs,
+                prior.period,
+                data.data.map((row) => nzLocalMs(row[0] as string)),
+                isAggregate,
+              ),
+            }
+          : null,
+    })
+  }, [view, data, shares, generators, island, aggregatePeriod, isAggregate, prior, priorFuels])
+
+  const chart = view === 'renewables' ? renewablesChart : generationChart
   const chartOptions = chart?.options ?? null
 
   // On the narrowest panels the title is cut short to keep the picker's ▾ in view
@@ -975,19 +1004,29 @@ export default function GridOverviewPanel({
           priorError={priorError}
           empty={!data}
         />
-        {/* At the toolbar's end, under the header's Close */}
+        {/* At the toolbar's end, under the header's Close. The renewables chart doesn't follow the settings. */}
         <div className="toolbar-end">
+          <ToggleButton
+            aria-label="Renewable share"
+            className="icon-button"
+            isSelected={view === 'renewables'}
+            onChange={(on) => setView(on ? 'renewables' : 'generation')}
+          >
+            <LeafIcon />
+          </ToggleButton>
           <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
-          <ChartSettingsMenu
-            settings={chartSettings}
-            onChange={onChartSettingsChange}
-            offered={['chartType', 'solar', 'fossil']}
-          />
+          {view === 'generation' && (
+            <ChartSettingsMenu
+              settings={chartSettings}
+              onChange={onChartSettingsChange}
+              offered={['chartType', 'solar', 'fossil']}
+            />
+          )}
         </div>
       </PanelToolbar>
 
-      {/* Fuel pills */}
-      {fuels.length > 0 && (
+      {/* Fuel pills. The renewable share is of every fuel, whichever are shown. */}
+      {view === 'generation' && fuels.length > 0 && (
         <div className="section">
           <SeriesButtonRow
             lead={
@@ -1034,7 +1073,15 @@ export default function GridOverviewPanel({
           <CompareLegend
             dateMode={dateMode}
             period={prior.period}
-            note={chartType === 'proportion' ? 'in the tooltip' : chartType === 'line' ? 'each fuel' : undefined}
+            note={
+              view === 'renewables'
+                ? undefined
+                : chartType === 'proportion'
+                  ? 'in the tooltip'
+                  : chartType === 'line'
+                    ? 'each fuel'
+                    : undefined
+            }
           />
         )}
         {(dataLoading || waitingForSolar) && !data && (
@@ -1065,7 +1112,7 @@ export default function GridOverviewPanel({
         )}
         {chartOptions && (
           <HighchartsReact
-            key={`${String(panel.expanded)}-${aggregatePeriod ?? 'live'}-${chartType}`}
+            key={`${String(panel.expanded)}-${aggregatePeriod ?? 'live'}-${view === 'renewables' ? view : chartType}`}
             highcharts={Highcharts}
             options={chartOptions}
             containerProps={CHART_CONTAINER_PROPS}
@@ -1073,5 +1120,23 @@ export default function GridOverviewPanel({
         )}
       </div>
     </Panel>
+  )
+}
+
+function LeafIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 13C3 7 7 3 13.5 2.5 13 9 9 13 3 13zM3 13l5.5-5.5" />
+    </svg>
   )
 }
