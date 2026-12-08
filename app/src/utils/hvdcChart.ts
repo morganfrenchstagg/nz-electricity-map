@@ -5,6 +5,7 @@ import {
   chartReach,
   columnFillEvents,
   DATETIME_LABEL_FORMATS,
+  endLabel,
   FIT_TO_CONTAINER,
   midnightPlotLines,
   timeChartAccessibility,
@@ -29,38 +30,24 @@ const HALF_HOUR_MS = 30 * 60 * 1000
 // line, away from the transfer above it.
 function limitSeries(
   points: HvdcPoint[],
+  id: string,
   name: string,
   limitOf: (point: HvdcPoint) => number | null,
   below = false,
 ): Highcharts.SeriesLineOptions {
   const data = points.map((point) => [point.ms, limitOf(point)] as [number, number | null])
-  const lastMs = [...data].reverse().find(([, y]) => y !== null)?.[0]
+  const last = [...data].reverse().find((point): point is [number, number] => point[1] !== null)
   return {
     type: 'line',
+    id,
     name,
-    data: withGaps(data).map(([x, y]) => ({
-      x,
-      y,
-      dataLabels:
-        x === lastMs && y !== null
-          ? {
-              enabled: true,
-              format: `${name}: ${formatMW(Math.abs(y))}`,
-              align: 'right',
-              verticalAlign: below ? 'top' : 'bottom',
-              y: below ? 2 : -2,
-              style: {
-                color: LIMIT_COLOUR,
-                fontSize: 'var(--font-size-2xs)',
-                fontWeight: 'normal',
-                textOutline: 'none',
-              },
-              crop: false,
-              overflow: 'allow' as const,
-              x: -4,
-            }
-          : { enabled: false },
-    })),
+    data: withGaps(data),
+    dataLabels: last
+      ? endLabel(last[0], `${name}: ${formatMW(Math.abs(last[1]))}`, {
+          verticalAlign: below ? 'top' : 'bottom',
+          y: below ? 2 : -2,
+        })
+      : { enabled: false },
     color: LIMIT_COLOUR,
     lineWidth: 1.5,
     step: 'left',
@@ -167,6 +154,9 @@ export function hvdcChartOptions(
         )
       },
     },
+    // Each with an id: the chart's updated in place, and a comparison put first
+    // would otherwise shift the rest into each other's places, keeping options
+    // they leave out, like a limit's step and its label
     series: [
       ...(aligned && prior
         ? [
@@ -181,6 +171,7 @@ export function hvdcChartOptions(
         : []),
       {
         type: 'line',
+        id: 'transfer',
         name: 'Transfer',
         color: colour,
         lineWidth: 2,
@@ -188,9 +179,10 @@ export function hvdcChartOptions(
         marker: { enabled: false },
         animation: false,
       },
-      limitSeries(points, 'North limit', (point) => point.northLimit),
+      limitSeries(points, 'north-limit', 'North limit', (point) => point.northLimit),
       limitSeries(
         points,
+        'south-limit',
         'South limit',
         (point) => (point.southLimit === null ? null : -Math.abs(point.southLimit)),
         true,

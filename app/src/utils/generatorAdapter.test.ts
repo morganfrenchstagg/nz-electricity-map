@@ -109,10 +109,7 @@ function dataFor(series: string[]): RecentData {
 }
 
 function stepPoints(series: Highcharts.SeriesOptionsType | null) {
-  return (series as Highcharts.SeriesLineOptions).data!.map((p) => {
-    const { x, y } = p as Highcharts.PointOptionsObject
-    return [x, y] as const
-  })
+  return (series as Highcharts.SeriesLineOptions).data as [number, number][]
 }
 
 function plotLines(options: Highcharts.YAxisOptions) {
@@ -204,11 +201,9 @@ describe.each([
       rows('14:00', '18:00'),
       ATI_UNITS,
     ) as Highcharts.SeriesLineOptions
-    const labels = series.data!.map(
-      (p) => (p as Highcharts.PointOptionsObject).dataLabels as Highcharts.DataLabelsOptions,
-    )
-    expect(labels.map((l) => l.enabled)).toEqual([false, false, false, false, true])
-    expect(labels[4].format).toBe('Capacity: 84 MW')
+    const label = series.dataLabels as Highcharts.DataLabelsOptions
+    expect(label.filter).toEqual({ property: 'x', operator: '===', value: at('18:00') })
+    expect(label.format).toBe('Capacity: 84 MW')
   })
 
   it('has no capacity line without outage data, rows or units', () => {
@@ -426,9 +421,7 @@ describe('createGeneratorAdapter', () => {
         rows('14:00', '18:00'),
         BAT_UNITS,
       ) as Highcharts.SeriesLineOptions
-      expect(
-        ((series.data![1] as Highcharts.PointOptionsObject).dataLabels as Highcharts.DataLabelsOptions).format,
-      ).toBe('Discharge: 100 MW')
+      expect((series.dataLabels as Highcharts.DataLabelsOptions).format).toBe('Discharge: 100 MW')
     })
   })
 
