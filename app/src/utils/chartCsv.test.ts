@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type Highcharts from 'highcharts'
 import { chartCsv } from './chartCsv'
 import { withGaps } from './chart'
-import { priorTotalLines } from './compareChart'
 import { nzLocalMs } from './time'
 
 const at = (time: string) => nzLocalMs(`2026-12-04T${time}:00`)
@@ -43,13 +42,14 @@ describe('chartCsv', () => {
     expect(csv.text.endsWith('\r\n')).toBe(true)
   })
 
-  it("leaves out series charted hidden, and those that only draw another's", () => {
+  it('leaves out series charted hidden, and those kept out of the export', () => {
     const data: [number, number][] = [[at('10:00'), 5]]
     const csv = chartCsv(
       options([
         { type: 'line', name: 'ATI0', data },
         { type: 'line', name: 'ATI1', data, visible: false },
-        ...priorTotalLines({ name: 'Total, 3 Dec', colour: 'grey', data, aggregate: false }),
+        { type: 'line', name: 'Total, 3 Dec', data },
+        { type: 'line', name: 'Total, 3 Dec background', data, includeInDataExport: false },
       ]),
       'MW',
       null,

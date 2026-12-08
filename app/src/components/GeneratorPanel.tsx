@@ -11,7 +11,7 @@ import type { OutageSegment } from '../utils/outages'
 import { useCodeSelection, useNodeData, usePriorNodeData } from '../hooks/useNodeData'
 import { chartReach, dataInterval, timeChartAccessibility, tooltipTime, totalMWh } from '../utils/chart'
 import type { ChartRow } from '../utils/chart'
-import { alignPrior, priorDescription, priorLine, priorTooltip, priorTotalLines } from '../utils/compareChart'
+import { alignPrior, priorDescription, priorLine, priorTooltip, priorTotalLine } from '../utils/compareChart'
 import { CompareLegend } from './CompareMenu'
 import { nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
 import { createGeneratorAdapter, createMultiGeneratorAdapter } from '../utils/generatorAdapter'
@@ -439,7 +439,7 @@ export default function GeneratorPanel({
               data: aligned.points(priorChartData.rows.map((row) => twin.before(row) / unit.size)),
               aggregate: isAggregate,
             }
-            return total ? priorTotalLines(options) : [priorLine(options)]
+            return total ? priorTotalLine(options) : priorLine(options)
           })
         : []
 

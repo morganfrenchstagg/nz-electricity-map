@@ -14,7 +14,7 @@ import type { Generator, RecentData, SelectedNode, Unit } from '../types'
 import type { SolarEnergy, SolarProduction } from '../api'
 import type { Period } from '../utils/time'
 import type { Compare, PriorData } from '../utils/compare'
-import { alignPrior, changeText, priorDescription, priorLine, priorTotalLines } from '../utils/compareChart'
+import { alignPrior, changeText, priorDescription, priorLine, priorTotalLine } from '../utils/compareChart'
 import { CompareLegend } from './CompareMenu'
 import { inServiceAt, inServiceDuring, isCommissioning } from '../utils/generators'
 import { useDefinitions } from '../hooks/useDefinitions'
@@ -242,13 +242,15 @@ function demandOf(
 const DEMAND = 'Demand'
 const DEMAND_COLOUR = 'var(--color-reference)'
 
-// The island's demand as a dashed line over the chart, on a band of its
-// background so it stands out from the areas or columns under it, like the
-// earlier period's total (see priorTotalLines). It isn't hovered itself; the
-// tooltip gives its value at the time hovered.
-function demandLines(data: [number, number | null][], aggregate: boolean): Highcharts.SeriesLineOptions[] {
-  const line: Highcharts.SeriesLineOptions = {
+// The island's demand as a line over the chart. It isn't hovered itself;
+// the tooltip gives its value at the time hovered.
+function demandLine(data: [number, number | null][], aggregate: boolean): Highcharts.SeriesLineOptions {
+  return {
     type: 'line',
+    id: 'demand',
+    name: DEMAND,
+    color: DEMAND_COLOUR,
+    lineWidth: 2,
     // Unstacked outright, as the chart's updated in place (see priorLine)
     stacking: undefined,
     stack: undefined,
@@ -256,32 +258,10 @@ function demandLines(data: [number, number | null][], aggregate: boolean): Highc
     enableMouseTracking: false,
     showInLegend: false,
     animation: false,
+    // The aggregate views' totals, marked at each period as their columns are
+    marker: { enabled: aggregate, radius: 2.5, symbol: 'circle' },
+    zIndex: 6,
   }
-  return [
-    {
-      ...line,
-      id: 'demand background',
-      name: `${DEMAND} background`,
-      color: 'var(--color-surface)',
-      lineWidth: 5,
-      marker: { enabled: false },
-      zIndex: 5,
-      accessibility: { enabled: false },
-      // The line's own data, so not in the chart's CSV (see chartCsv)
-      includeInDataExport: false,
-    },
-    {
-      ...line,
-      id: 'demand',
-      name: DEMAND,
-      color: DEMAND_COLOUR,
-      dashStyle: 'Dash',
-      lineWidth: 2,
-      // The aggregate views' totals, marked at each period as their columns are
-      marker: { enabled: aggregate, radius: 2.5, symbol: 'circle' },
-      zIndex: 6,
-    },
-  ]
 }
 
 interface Props extends PanelProps {
@@ -592,7 +572,7 @@ export default function GridOverviewPanel({
 
     if (shownDemand) {
       series.push(
-        ...demandLines(
+        demandLine(
           data.data.map((row, r) => {
             const value = shownDemand[r]
             return [nzLocalMs(row[0] as string), value === null ? null : value / unit.size]
@@ -609,7 +589,7 @@ export default function GridOverviewPanel({
       const label = prior.period.label
       if (stacked && !proportion) {
         series.push(
-          ...priorTotalLines({
+          priorTotalLine({
             name: `Total, ${label}`,
             colour: 'var(--color-reference)',
             data: aligned.points(priorGeneration.map((total) => total / unit.size)),
@@ -698,9 +678,7 @@ export default function GridOverviewPanel({
           : stacked
             ? 'Generation from each fuel, stacked'
             : 'Generation from each fuel') +
-          (shownDemand
-            ? ", with the island's demand, its generation plus imports less exports, as a dashed line"
-            : '') +
+          (shownDemand ? ", with the island's demand, its generation plus imports less exports, as a line" : '') +
           priorDescription(aligned && !proportion ? (prior?.period ?? null) : null),
         aggregatePeriod,
         proportion ? PERCENT_UNIT : unit,
