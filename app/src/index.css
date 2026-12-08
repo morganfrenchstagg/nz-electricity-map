@@ -280,6 +280,12 @@ a.button-secondary {
   background: var(--color-surface-muted);
 }
 
+.icon-button[data-selected] {
+  border-color: var(--color-accent-strong);
+  background: var(--color-accent-strong);
+  color: var(--color-text-inverse);
+}
+
 .icon-button[data-focus-visible] {
   outline: 2px solid var(--color-accent);
 }
