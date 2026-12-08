@@ -244,7 +244,7 @@ describe("stations' data for agents", () => {
       '- Day by day: the MCP tool `get_energy` with `{"station":["HLY"],"resolution":"daily","from":"YYYY-MM-DD","to":"YYYY-MM-DD"}`, or each day of a month, in MWh, from `https://api.electricitymap.frenchsta.gg/v1/dispatch/aggregates/YYYY/MM?nodes=HLY2201%20HLY5,HLY2201%20HLY6,',
     )
     expect(markdown).toContain(
-      '- Right now: the MCP tool `get_current_state` with `{"station":["HLY"],"group_by":"unit"}`, or the latest 5 minutes from `https://api.electricitymap.frenchsta.gg/v1/dispatch/latest`',
+      '- Right now: the MCP tool `get_current_state` with `{"station":["HLY"],"group_by":"unit"}`, or today\'s intervals after a time from `https://api.electricitymap.frenchsta.gg/v1/dispatch/YYYY-MM-DD?since=HH:MM`',
     )
     expect(markdown).toContain("Its units' nodes in the API's data: `HLY2201 HLY5`, `HLY2201 HLY6`")
     expect(pageMarkdown(page('/generator/huntly/historic'))).toContain('\n## Daily and 5-minute data\n')
