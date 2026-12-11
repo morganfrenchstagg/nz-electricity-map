@@ -468,6 +468,16 @@ a.button-secondary {
   border-top-style: dotted;
 }
 
+/* MissingDaysNotice, above the chart */
+.missing-days-notice {
+  margin: 0 var(--space-xl) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-sm);
+}
+
 /* ToggleGroup's compact form */
 .toggle-select {
   flex-shrink: 0;

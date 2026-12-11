@@ -28,6 +28,7 @@ import { offersIsoDate, useOffers, useOffersDispatch, tradingPeriodLabel } from 
 import type { ViewMode } from '../hooks/useUrlState'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import DateControls from './DateControls'
+import MissingDaysNotice from './MissingDaysNotice'
 import ChartSettingsMenu from './ChartSettingsMenu'
 import ChartDownloadButton from './ChartDownloadButton'
 import { DatePicker } from './LazyDatePickers'
@@ -88,6 +89,7 @@ export default function GeneratorPanel({
   recentData,
   loading,
   error,
+  missingDays,
   onNodeChange,
   viewMode,
   onViewModeChange,
@@ -849,6 +851,7 @@ export default function GeneratorPanel({
           ) : null
         ) : (
           <>
+            <MissingDaysNotice days={missingDays} />
             {/* Shares always add up to 100%, so they aren't compared */}
             {prior && priorChartData && chartOptions && !proportion && (
               <CompareLegend

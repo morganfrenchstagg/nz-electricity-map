@@ -9,6 +9,7 @@ import { hvdcChartOptions, hvdcEnergyChartOptions, hvdcEnergyUnit } from '../uti
 import { MW_UNIT } from '../utils/format'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import DateControls from './DateControls'
+import MissingDaysNotice from './MissingDaysNotice'
 import ChartDownloadButton from './ChartDownloadButton'
 import { CompareLegend } from './CompareMenu'
 import { NodeChart, NodeTitle } from './NodePanelParts'
@@ -32,6 +33,7 @@ export default function HvdcPanel({
   recentData,
   loading,
   error,
+  missingDays,
   onNodeChange,
   ...panel
 }: Props) {
@@ -109,6 +111,7 @@ export default function HvdcPanel({
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>
+        <MissingDaysNotice days={missingDays} />
         {prior && priorHvdc && chartOptions && <CompareLegend dateMode={dateMode} period={prior.period} />}
         <NodeChart
           chartKey={`hvdc-${String(panel.expanded)}-${aggregatePeriod ?? 'live'}`}

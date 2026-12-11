@@ -123,7 +123,7 @@ export default function App() {
   // Single source of dispatch data for the date-driven panels, so the node
   // panels and GridOverviewPanel share one fetch instead of each running
   // their own hook (and firing duplicate requests on date changes).
-  const { recentData, loading, error } = useDispatchData(dateMode)
+  const { recentData, loading, error, missingDays } = useDispatchData(dateMode)
 
   // The earlier period the view is compared with, if it is. The 5-minute
   // views' is a day or range of dispatch data, fetched here once for every
@@ -188,6 +188,7 @@ export default function App() {
     recentData,
     loading,
     error,
+    missingDays,
     panelWidth: effectivePanelWidth,
     onResizeHandleMouseDown,
     expanded: isMobile ? true : expanded,
@@ -255,6 +256,7 @@ export default function App() {
         recentData={recentData}
         loading={loading}
         error={error}
+        missingDays={missingDays}
         panelWidth={effectivePanelWidth}
         onResizeHandleMouseDown={onResizeHandleMouseDown}
         expanded={isMobile ? true : expanded}

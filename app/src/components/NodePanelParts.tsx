@@ -25,6 +25,8 @@ export interface NodePanelProps extends PanelProps {
   recentData: RecentData | null
   loading: boolean
   error: string | null
+  // The view's days the API has no data for (see useDispatchData)
+  missingDays: string[]
   onNodeChange: (node: NonNullable<SelectedNode>) => void
 }
 
