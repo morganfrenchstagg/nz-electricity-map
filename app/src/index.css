@@ -484,6 +484,25 @@ a.button-secondary {
   font-size: var(--font-size-sm);
 }
 
+/* DataBehindModal */
+.data-behind-modal {
+  align-items: center;
+  gap: var(--space-md);
+  max-width: 400px;
+  padding: var(--space-xl);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.data-behind-modal > svg {
+  color: var(--color-text-muted);
+}
+
+.data-behind-modal p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
 /* MissingDaysNotice, above the chart */
 .missing-days-notice {
   margin: 0 var(--space-xl) var(--space-md);
