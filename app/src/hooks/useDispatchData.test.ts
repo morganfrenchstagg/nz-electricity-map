@@ -8,6 +8,7 @@ import {
   isLiveMode,
   isPastMode,
   mergeData,
+  mergeDays,
   MAX_RANGE_DAYS,
   periodMode,
   periodOf,
@@ -93,6 +94,26 @@ describe('within', () => {
     expect(trimmed.pricing.map((row) => row[0])).toEqual(['2026-10-23T22:00:00', '2026-10-26T21:55:00'])
     expect(trimmed.hvdc?.data.map((row) => row[0])).toEqual(['2026-10-23T22:00:00'])
     expect(trimmed.series).toBe(data.series)
+  })
+})
+
+describe('mergeDays', () => {
+  const day = (ts: string): RecentData => ({ series: ['ATI2201 ATI0'], data: [[ts, 50]], pricing: [[ts, 100]] })
+
+  it('lists the days the API has no data for, and merges the rest', () => {
+    const { data, missing } = mergeDays(
+      ['2026-10-23', '2026-10-24', '2026-10-25'],
+      [day('2026-10-23T22:00:00'), null, day('2026-10-25T22:00:00')],
+    )
+    expect(missing).toEqual(['2026-10-24'])
+    expect(data.data.map((row) => row[0])).toEqual(['2026-10-23T22:00:00', '2026-10-25T22:00:00'])
+  })
+
+  it('is an empty day when none of them have data', () => {
+    expect(mergeDays(['2026-10-23'], [null])).toEqual({
+      data: { series: [], data: [], pricing: [] },
+      missing: ['2026-10-23'],
+    })
   })
 })
 

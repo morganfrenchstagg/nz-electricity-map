@@ -32,6 +32,7 @@ export default function HvdcPanel({
   recentData,
   loading,
   error,
+  missingDays,
   onNodeChange,
   ...panel
 }: Props) {
@@ -116,6 +117,7 @@ export default function HvdcPanel({
           loading={dataLoading}
           error={dataError}
           empty={!chartOptions}
+          missingDays={missingDays}
         />
       </div>
     </Panel>

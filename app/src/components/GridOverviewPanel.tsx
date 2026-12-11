@@ -59,6 +59,7 @@ import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
 import { ToggleGroup } from './ToggleGroup'
 import DateControls from './DateControls'
+import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 import ChartSettingsMenu from './ChartSettingsMenu'
 import ChartDownloadButton from './ChartDownloadButton'
 import Panel, { PanelToolbar } from './Panel'
@@ -282,6 +283,8 @@ interface Props extends PanelProps {
   recentData: RecentData | null
   loading: boolean
   error: string | null
+  // The view's days the API has no data for (see useDispatchData)
+  missingDays: string[]
   // The fuels charted, or null for all of them
   activeFuels: Set<string> | null
   onActiveFuelsChange: (fuels: Set<string> | null) => void
@@ -302,6 +305,7 @@ export default function GridOverviewPanel({
   recentData,
   loading,
   error,
+  missingDays,
   activeFuels,
   onActiveFuelsChange,
   chartSettings,
@@ -1069,6 +1073,7 @@ export default function GridOverviewPanel({
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>
+        {chartOptions && <MissingDaysNotice days={missingDays} />}
         {prior && priorFuels && chartOptions && (
           <CompareLegend
             dateMode={dateMode}
@@ -1109,6 +1114,9 @@ export default function GridOverviewPanel({
           >
             Failed to load data
           </div>
+        )}
+        {!chartOptions && !dataLoading && !waitingForSolar && !dataError && missingDays.length > 0 && (
+          <MissingDaysMessage days={missingDays} height={500} />
         )}
         {chartOptions && (
           <HighchartsReact

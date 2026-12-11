@@ -88,6 +88,7 @@ export default function GeneratorPanel({
   recentData,
   loading,
   error,
+  missingDays,
   onNodeChange,
   viewMode,
   onViewModeChange,
@@ -863,6 +864,7 @@ export default function GeneratorPanel({
               loading={dataLoading}
               error={dataError}
               empty={allCodes.length === 0}
+              missingDays={missingDays}
             />
           </>
         )}
