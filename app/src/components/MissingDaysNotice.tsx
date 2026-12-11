@@ -17,7 +17,8 @@ export function MissingDaysMessage({ days, height = 240 }: { days: string[]; hei
   return (
     <div className="missing-days-message" role="status" style={{ height }}>
       <WarningIcon />
-      No data available for {missingDaysLabel(days)}
+      <span>No data available for {missingDaysLabel(days)}</span>
+      <span className="missing-days-message-hint">Please check back later</span>
     </div>
   )
 }

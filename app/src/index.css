@@ -478,6 +478,12 @@ a.button-secondary {
   color: var(--color-text-muted);
 }
 
+.missing-days-message-hint {
+  margin-top: calc(-1 * var(--space-xs));
+  color: var(--color-text-faint);
+  font-size: var(--font-size-sm);
+}
+
 /* MissingDaysNotice, above the chart */
 .missing-days-notice {
   margin: 0 var(--space-xl) var(--space-md);
