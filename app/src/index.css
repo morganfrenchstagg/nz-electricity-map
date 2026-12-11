@@ -468,6 +468,16 @@ a.button-secondary {
   border-top-style: dotted;
 }
 
+/* MissingDaysMessage, in place of the chart */
+.missing-days-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  color: var(--color-text-muted);
+}
+
 /* MissingDaysNotice, above the chart */
 .missing-days-notice {
   margin: 0 var(--space-xl) var(--space-md);

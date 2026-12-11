@@ -44,7 +44,6 @@ import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import ChartDownloadButton from './ChartDownloadButton'
 import DateControls from './DateControls'
-import MissingDaysNotice from './MissingDaysNotice'
 import { NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
 
@@ -676,7 +675,6 @@ export default function SubstationPanel({
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>
-        <MissingDaysNotice days={missingDays} />
         {prior && priorChartData && chartOptions && (
           <CompareLegend dateMode={dateMode} period={prior.period} note={priorNote} />
         )}
@@ -686,6 +684,7 @@ export default function SubstationPanel({
           loading={dataLoading || waitingForSolar}
           error={dataError}
           empty={!chartData}
+          missingDays={missingDays}
         />
       </div>
     </Panel>

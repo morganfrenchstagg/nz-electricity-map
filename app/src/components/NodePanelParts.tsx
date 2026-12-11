@@ -8,6 +8,7 @@ import type { Compare, PriorData } from '../utils/compare'
 import { useDefinitions } from '../hooks/useDefinitions'
 import { CHART_CONTAINER_PROPS } from '../utils/chart'
 import type { PanelProps } from './Panel'
+import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 
 // The pieces GeneratorPanel and SubstationPanel share
 
@@ -195,15 +196,25 @@ interface NodeChartProps {
   error: string | null
   // The node has no codes to chart
   empty: boolean
+  // The view's days the API has no data for (see useDispatchData)
+  missingDays: string[]
 }
 
 // The node's chart, or why there isn't one
-export function NodeChart({ chartKey, options, loading, error, empty }: NodeChartProps) {
+export function NodeChart({ chartKey, options, loading, error, empty, missingDays }: NodeChartProps) {
   return (
     <>
       {loading && empty && <ChartMessage>Loading…</ChartMessage>}
       {error && empty && <ChartMessage error>Failed to load data</ChartMessage>}
-      {!loading && !error && empty && <ChartMessage>No data available</ChartMessage>}
+      {!loading &&
+        !error &&
+        empty &&
+        (missingDays.length > 0 ? (
+          <MissingDaysMessage days={missingDays} />
+        ) : (
+          <ChartMessage>No data available</ChartMessage>
+        ))}
+      {options && <MissingDaysNotice days={missingDays} />}
       {options && (
         <HighchartsReact
           key={chartKey}

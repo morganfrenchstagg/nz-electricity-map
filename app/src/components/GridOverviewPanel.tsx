@@ -59,7 +59,7 @@ import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
 import { ToggleGroup } from './ToggleGroup'
 import DateControls from './DateControls'
-import MissingDaysNotice from './MissingDaysNotice'
+import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 import ChartSettingsMenu from './ChartSettingsMenu'
 import ChartDownloadButton from './ChartDownloadButton'
 import Panel, { PanelToolbar } from './Panel'
@@ -1073,7 +1073,7 @@ export default function GridOverviewPanel({
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>
-        <MissingDaysNotice days={missingDays} />
+        {chartOptions && <MissingDaysNotice days={missingDays} />}
         {prior && priorFuels && chartOptions && (
           <CompareLegend
             dateMode={dateMode}
@@ -1114,6 +1114,9 @@ export default function GridOverviewPanel({
           >
             Failed to load data
           </div>
+        )}
+        {!chartOptions && !dataLoading && !waitingForSolar && !dataError && missingDays.length > 0 && (
+          <MissingDaysMessage days={missingDays} height={500} />
         )}
         {chartOptions && (
           <HighchartsReact
