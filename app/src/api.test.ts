@@ -156,6 +156,25 @@ describe("fetchDispatch(a past day's date)", () => {
   })
 })
 
+describe('latestDispatchDayBefore', () => {
+  it('is the newest earlier day the API has', async () => {
+    responses.push(404, recent(['2026-10-12T22:00:00', 50]))
+    expect(await api.latestDispatchDayBefore(TODAY)).toBe('2026-10-12')
+    expect(requested.map((url) => url.pathname.split('/').pop())).toEqual(['2026-10-13', '2026-10-12'])
+  })
+
+  it('crosses month ends', async () => {
+    responses.push(recent(['2026-09-30T22:00:00', 50]))
+    expect(await api.latestDispatchDayBefore('2026-10-01')).toBe('2026-09-30')
+  })
+
+  it('gives up after a week of days without data', async () => {
+    responses.push(...Array<number>(7).fill(404))
+    expect(await api.latestDispatchDayBefore(TODAY)).toBeNull()
+    expect(requested).toHaveLength(7)
+  })
+})
+
 // Serves the solar API's files by path, as their results, and 404s any other
 function stubSolarApi(files: Record<string, unknown>) {
   vi.stubGlobal(

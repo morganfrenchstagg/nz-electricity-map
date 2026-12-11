@@ -33,7 +33,7 @@ export default function MissingDaysNotice({ days }: { days: string[] }) {
   )
 }
 
-function WarningIcon() {
+export function WarningIcon() {
   return (
     <svg
       width="24"

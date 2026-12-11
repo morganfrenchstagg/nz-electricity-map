@@ -3,6 +3,7 @@ import GeneratorPanel from './components/GeneratorPanel'
 import SubstationPanel from './components/SubstationPanel'
 import HvdcPanel from './components/HvdcPanel'
 import GridOverviewPanel from './components/GridOverviewPanel'
+import DataBehindModal from './components/DataBehindModal'
 import type { Generator, Substation } from './types'
 import { isAggregateMode, useDispatchData } from './hooks/useDispatchData'
 import { priorPeriod } from './utils/compare'
@@ -11,8 +12,10 @@ import { useDefinitions } from './hooks/useDefinitions'
 import { useResizableWidth } from './hooks/useResizableWidth'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useUrlState } from './hooks/useUrlState'
+import { useTodayFallback } from './hooks/useTodayFallback'
 import { viewBesideNz } from './utils/mapView'
 import { substationsOf, substationsTitle } from './utils/substations'
+import { todayNZ } from './utils/time'
 import {
   generatorHistoricTitle,
   generatorTitle,
@@ -123,7 +126,12 @@ export default function App() {
   // Single source of dispatch data for the date-driven panels, so the node
   // panels and GridOverviewPanel share one fetch instead of each running
   // their own hook (and firing duplicate requests on date changes).
-  const { recentData, loading, error, missingDays } = useDispatchData(dateMode)
+  const { recentData, loadedFor, loading, error, missingDays } = useDispatchData(dateMode)
+  const todayFallback = useTodayFallback(
+    dateMode,
+    loadedFor === dateMode && missingDays.includes(todayNZ()),
+    setDateMode,
+  )
 
   // The earlier period the view is compared with, if it is. The 5-minute
   // views' is a day or range of dispatch data, fetched here once for every
@@ -291,6 +299,7 @@ export default function App() {
           NZ Grid Generation ↑
         </button>
       )}
+      {todayFallback.fallbackDay && <DataBehindModal day={todayFallback.fallbackDay} onClose={todayFallback.dismiss} />}
     </>
   )
 }

@@ -177,6 +177,19 @@ export function peekDispatch(day: string): RecentData | null | undefined {
   return lastJson(`dispatch/${day}`)
 }
 
+// How far back latestDispatchDayBefore looks
+const LOOKBACK_DAYS = 7
+
+// The latest day before `day` that the API has dispatch for, newest first and
+// up to a week back, or null if none of them have any
+export async function latestDispatchDayBefore(day: string): Promise<string | null> {
+  for (let back = 1; back <= LOOKBACK_DAYS; back++) {
+    const date = new Date(Date.parse(`${day}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10)
+    if (await fetchDispatch(date)) return date
+  }
+  return null
+}
+
 // `date` is a "YYYY-MM-DD" date, or 'latest' for the latest-available date.
 export function fetchOffers(date: string): Promise<OffersData> {
   return cachedJson(`offers/${date}`)
