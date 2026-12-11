@@ -57,7 +57,7 @@ export function periodMode(kind: Exclude<DateMode['kind'], 'date' | 'range'>, ag
 // totals (see AggregationToggle)
 export type AggregateMode = Extract<DateMode, { kind: 'last90' | 'lastYear' | '5y' | 'all' }>
 
-// Today and 3d are the only views kept up to date. Past days and aggregates are
+// Today and 7d are the only views kept up to date. Past days and aggregates are
 // left alone until one of them is picked again.
 export function isLiveMode(mode: DateMode): mode is Extract<DateMode, { kind: 'recent' | 'today' }> {
   return mode.kind === 'recent' || mode.kind === 'today'
@@ -76,8 +76,8 @@ export function isPastMode(mode: DateMode): mode is Extract<DateMode, { kind: 'd
   return mode.kind === 'date' || mode.kind === 'range'
 }
 
-// How much the 3d view's rolling window holds
-const RECENT_DAYS = 3
+// How much the 7d view's rolling window holds
+const RECENT_DAYS = 7
 const DAY_MS = 24 * 60 * 60 * 1000
 
 // The span of time a view's data covers, to show the units in service then. The
@@ -124,7 +124,7 @@ function isoDate(ms: number): string {
 }
 
 // The NZ days of dispatch a view fetches, oldest first: each day it covers.
-// 3d's 72 hours reach into 4 of them (see within). The aggregate views chart
+// 7d's 168 hours reach into 8 of them (see within). The aggregate views chart
 // MWh totals, but take today's for the map under them, which shows its latest
 // interval.
 export function dispatchDatesOf(mode: DateMode): string[] {
@@ -133,7 +133,7 @@ export function dispatchDatesOf(mode: DateMode): string[] {
   return datesBetween(isoDate(from), isoDate(to))
 }
 
-// A view's rows from `from` on, which keeps 3d to its last 72 hours of the 4
+// A view's rows from `from` on, which keeps 7d to its last 168 hours of the 8
 // days it fetches
 export function within(data: RecentData, from: number): RecentData {
   const start = new Date(from).toISOString().slice(0, 19)

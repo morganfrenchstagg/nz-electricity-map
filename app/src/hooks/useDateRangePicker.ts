@@ -102,7 +102,7 @@ export function useDateRangePicker(dateMode: DateMode, onDateModeChange: (m: Dat
       setToDate('')
       setCustomRequested(false)
       // 1y, 5y and All start on their default totals, or keep the ones picked if
-      // clicked again. A new object either way, so Today or 3d clicked again reloads.
+      // clicked again. A new object either way, so Today or 7d clicked again reloads.
       onDateModeChange(dateMode.kind === period ? { ...dateMode } : periodMode(period))
     },
     [dateMode, onDateModeChange],

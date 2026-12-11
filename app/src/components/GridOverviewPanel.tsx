@@ -130,7 +130,7 @@ const FOSSIL_TOOLTIP_GROUP: (typeof TOOLTIP_GROUPS)[number] = {
 // What the HVDC brought into the island shown, and took out of it, at each of
 // the data's rows, with its limits each way: MW at each time, or on the
 // aggregate views MWh over each period, in which it can have flowed both ways.
-// The 3d view only has em6's last day of it (see HvdcData). Null for all of NZ.
+// The 7d view only has em6's last day of it (see HvdcData). Null for all of NZ.
 type HvdcRow = { in: number; out: number; inLimit: number; outLimit: number } | null
 
 function hvdcRowsOf(data: RecentData | null, island: Island, isAggregate: boolean): HvdcRow[] | null {

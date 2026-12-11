@@ -152,7 +152,7 @@ export interface GeneratorAdapter {
 
 // `period` is the view's (see periodOf), in the same "local time as UTC" convention
 // used by outageMs, so comparisons with outage timestamps are consistent. Capacity
-// is read at its end, beside the latest dispatch. `live` views (Today and 3d) also
+// is read at its end, beside the latest dispatch. `live` views (Today and 7d) also
 // chart units still being commissioned once they're dispatching, without their capacity.
 export function createGeneratorAdapter(
   generator: Generator,

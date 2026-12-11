@@ -5,7 +5,7 @@ import type { DateMode } from './useDispatchData'
 
 // When the API has no data for today, as when EMI's dispatch is running behind,
 // the Today view moves to the latest day it does have, which is returned until
-// it's dismissed (see DataBehindModal). Only the Today view: the 3d view still
+// it's dismissed (see DataBehindModal). Only the Today view: the 7d view still
 // has its earlier days to chart, and a past day the API hasn't got says so.
 export function useTodayFallback(
   dateMode: DateMode,
