@@ -55,8 +55,17 @@ describe('dispatchDatesOf', () => {
     expect(dispatchDatesOf({ kind: 'all', aggregation: 'annual' })).toEqual(['2026-10-26'])
   })
 
-  it("is the 4 days 3d's 72 hours reach into", () => {
-    expect(dispatchDatesOf({ kind: 'recent' })).toEqual(['2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26'])
+  it("is the 8 days 7d's 168 hours reach into", () => {
+    expect(dispatchDatesOf({ kind: 'recent' })).toEqual([
+      '2026-10-19',
+      '2026-10-20',
+      '2026-10-21',
+      '2026-10-22',
+      '2026-10-23',
+      '2026-10-24',
+      '2026-10-25',
+      '2026-10-26',
+    ])
   })
 
   it('is the day or range picked', () => {
@@ -74,7 +83,16 @@ describe('dispatchDatesOf', () => {
     vi.setSystemTime('2026-10-26T11:00:00Z')
     expect(dispatchDatesOf({ kind: 'today' })).toEqual(['2026-10-27'])
     expect(dispatchDatesOf({ kind: 'lastYear', aggregation: 'weekly' })).toEqual(['2026-10-27'])
-    expect(dispatchDatesOf({ kind: 'recent' })).toEqual(['2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27'])
+    expect(dispatchDatesOf({ kind: 'recent' })).toEqual([
+      '2026-10-20',
+      '2026-10-21',
+      '2026-10-22',
+      '2026-10-23',
+      '2026-10-24',
+      '2026-10-25',
+      '2026-10-26',
+      '2026-10-27',
+    ])
   })
 })
 
@@ -188,7 +206,7 @@ describe('isAggregateMode', () => {
 })
 
 describe('isLiveMode', () => {
-  it('is true for Today and 3d, the views kept up to date', () => {
+  it('is true for Today and 7d, the views kept up to date', () => {
     expect(isLiveMode({ kind: 'today' })).toBe(true)
     expect(isLiveMode({ kind: 'recent' })).toBe(true)
   })
@@ -286,8 +304,8 @@ describe('periodOf', () => {
 
   const now = () => nzLocalMs('2026-10-13T14:30:00')
 
-  it('covers the last three days for 3d, and since midnight for Today', () => {
-    expect(periodOf({ kind: 'recent' })).toEqual({ from: nzLocalMs('2026-10-10T14:30:00'), to: now() })
+  it('covers the last seven days for 7d, and since midnight for Today', () => {
+    expect(periodOf({ kind: 'recent' })).toEqual({ from: nzLocalMs('2026-10-06T14:30:00'), to: now() })
     expect(periodOf({ kind: 'today' })).toEqual({ from: nzLocalMs('2026-10-13T00:00:00'), to: now() })
   })
 

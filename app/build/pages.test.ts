@@ -349,7 +349,16 @@ describe('renderPage', () => {
     const dispatch = (...dates: string[]) => dates.map((date) => `${API}/dispatch/${date}`)
     // The days the app fetches then (see dispatchDatesOf's tests, which cross NZ midnight too)
     const today = dispatch('2026-10-15')
-    const threeDays = dispatch('2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15')
+    const sevenDays = dispatch(
+      '2026-10-08',
+      '2026-10-09',
+      '2026-10-10',
+      '2026-10-11',
+      '2026-10-12',
+      '2026-10-13',
+      '2026-10-14',
+      '2026-10-15',
+    )
 
     it("preloads the app's first data from the API it fetches from", () => {
       const html = renderPage(TEMPLATE, home)
@@ -357,20 +366,20 @@ describe('renderPage', () => {
       expect(scriptPreloads(html, '')).toEqual(today)
       const local = renderPage(TEMPLATE, page('/generator/huntly'), undefined, 'http://localhost:8787/v1/')
       expect(local).toContain('<link rel="preload" href="http://localhost:8787/v1/definitions"')
-      expect(scriptPreloads(local, '')).toEqual(threeDays.map((url) => url.replace(API, 'http://localhost:8787/v1')))
+      expect(scriptPreloads(local, '')).toEqual(sevenDays.map((url) => url.replace(API, 'http://localhost:8787/v1')))
     })
 
-    it("preloads 3d's days only for 3d, which a station opens at, and today's for the rest", () => {
+    it("preloads 7d's days only for 7d, which a station opens at, and today's for the rest", () => {
       const html = renderPage(TEMPLATE, home)
-      expect(scriptPreloads(html, '?mode=recent')).toEqual(threeDays)
+      expect(scriptPreloads(html, '?mode=recent')).toEqual(sevenDays)
       expect(scriptPreloads(html, '?mode=today')).toEqual(today)
       expect(scriptPreloads(html, '?mode=lastYear&aggregation=daily')).toEqual(today)
       expect(scriptPreloads(html, '?mode=nonsense')).toEqual(today)
 
       for (const path of ['/generator/huntly', '/hvdc']) {
         const station = renderPage(TEMPLATE, page(path))
-        expect(scriptPreloads(station, '')).toEqual(threeDays)
-        expect(scriptPreloads(station, '?mode=nonsense')).toEqual(threeDays)
+        expect(scriptPreloads(station, '')).toEqual(sevenDays)
+        expect(scriptPreloads(station, '?mode=nonsense')).toEqual(sevenDays)
         expect(scriptPreloads(station, '?mode=today')).toEqual(today)
         // An old link to 30d opens 90d
         expect(scriptPreloads(station, '?mode=last30')).toEqual(today)
@@ -380,7 +389,7 @@ describe('renderPage', () => {
       // A generator's history opens at All
       const historic = renderPage(TEMPLATE, page('/generator/huntly/historic'))
       expect(scriptPreloads(historic, '')).toEqual(today)
-      expect(scriptPreloads(historic, '?mode=recent')).toEqual(threeDays)
+      expect(scriptPreloads(historic, '?mode=recent')).toEqual(sevenDays)
     })
 
     it("doesn't preload any for a past day or range, which fetches its own", () => {
