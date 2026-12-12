@@ -4,7 +4,7 @@ import { isAggregateMode, mergeData } from './useDispatchData'
 import type { AggregateMode, AllAggregation, DateMode } from './useDispatchData'
 import { fetchAggregates, fetchQuarterlyGeneration } from '../api'
 import type { QuarterlyGeneration } from '../api'
-import { fuelCodeOf } from '../utils/colours'
+import { DISTRIBUTED_SOLAR_FUEL_CODE, fuelCodeOf } from '../utils/colours'
 import { nzLocalMs, todayNZ } from '../utils/time'
 
 export const NINETY_DAY_RANGE_WEEKS = 13
@@ -211,17 +211,29 @@ export function sumQuarters(rows: (string | number)[][]): (string | number)[][] 
 export const NATIONAL_FIRST_YEAR = '1974'
 export type NationalAggregation = Exclude<AllAggregation, 'monthly'>
 
+// New Zealand had no grid-scale solar before 2016, so the national totals'
+// solar before then is embedded solar (MBIE's), charted as such. The estimate
+// of embedded solar (see utils/distributedSolar) takes over from July 2015.
+const EMBEDDED_SOLAR_UNTIL = '2016-01-01'
+
+// A national total's fuel code in the quarter starting on `date`
+function nationalFuelCode(fuel: string, date: string): string {
+  const code = fuelCodeOf(fuel)
+  return code === 'SOL' && date < EMBEDDED_SOLAR_UNTIL ? DISTRIBUTED_SOLAR_FUEL_CODE : code
+}
+
 // The national quarterly totals shaped like dispatch data, with a column for
 // each fuel code instead of each node (the fuels with the same code summed), by
 // quarter or summed into years, each timestamped at local midnight at its start.
 // The current quarter and year are the ones so far.
 export function nationalRows(generation: QuarterlyGeneration, aggregation: NationalAggregation): RecentData {
-  const series = [...new Set(generation.series.map(fuelCodeOf))]
-  const columnOf = generation.series.map((fuel) => series.indexOf(fuelCodeOf(fuel)) + 1) // +1: col 0 is the date
-  const quarters = generation.data.map(([date, ...values]) => {
+  const codes = generation.data.map(([date]) => generation.series.map((fuel) => nationalFuelCode(fuel, date)))
+  const series = [...new Set(codes.flat())]
+  const quarters = generation.data.map(([date, ...values], q) => {
     const row: (string | number)[] = [date, ...series.map(() => 0)]
     values.forEach((v, i) => {
-      row[columnOf[i]] = (row[columnOf[i]] as number) + v
+      const column = series.indexOf(codes[q][i]) + 1 // +1: col 0 is the date
+      row[column] = (row[column] as number) + v
     })
     return row
   })

@@ -336,6 +336,30 @@ describe('nationalRows', () => {
       ['1975-01-01T00:00:00', 500, 50, 5],
     ])
   })
+
+  it('has the solar before 2016 as embedded solar', () => {
+    expect(
+      nationalRows(
+        {
+          series: ['Hydro', 'Solar'],
+          data: [
+            ['2015-10-01', 100, 1],
+            ['2016-01-01', 100, 0],
+            ['2024-01-01', 100, 5],
+          ],
+        },
+        'quarterly',
+      ),
+    ).toEqual({
+      series: ['HYD', 'SOL-D', 'SOL'],
+      data: [
+        ['2015-10-01T00:00:00', 100, 1, 0],
+        ['2016-01-01T00:00:00', 100, 0, 0],
+        ['2024-01-01T00:00:00', 100, 0, 5],
+      ],
+      pricing: [],
+    })
+  })
 })
 
 describe('foldMovedNodes', () => {

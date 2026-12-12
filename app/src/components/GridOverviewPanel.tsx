@@ -213,9 +213,32 @@ function fuelIndicesOf(
 }
 
 // Each fuel's column in the All view's national totals, which come by fuel
-// code rather than by node (see nationalRows)
+// code rather than by node (see nationalRows). Their embedded solar is charted
+// with the estimate of it instead (see withNationalSolar).
 function fuelColumnsOf(data: RecentData): Map<string, number[]> {
-  return new Map(data.series.map((fuel, i) => [fuel, [i + 1]]))
+  return new Map(
+    data.series.flatMap((fuel, i): [string, number[]][] =>
+      fuel === DISTRIBUTED_SOLAR_FUEL_CODE ? [] : [[fuel, [i + 1]]],
+    ),
+  )
+}
+
+// The distributed solar estimate with the embedded solar the national totals
+// have before it (see nationalRows) added in, so they're charted as one
+function withNationalSolar(
+  data: RecentData,
+  estimate: ReturnType<typeof distributedSolarOf>,
+): ReturnType<typeof distributedSolarOf> {
+  const column = data.series.indexOf(DISTRIBUTED_SOLAR_FUEL_CODE) + 1
+  if (column === 0) return estimate
+  const values = data.data.map((row, r) => {
+    const reported = row[column] as number
+    const estimated = estimate?.values[r] ?? null
+    return reported ? (estimated ?? 0) + reported : estimated
+  })
+  return values.some((v) => v !== null)
+    ? { values, capacityByDate: estimate?.capacityByDate ?? new Map<string, number>() }
+    : null
 }
 
 // The All view charts the national totals, which have no months, so All's
@@ -398,10 +421,10 @@ export default function GridOverviewPanel({
   }, [substations, island])
 
   const hvdc = useMemo(() => hvdcRowsOf(data, island, isAggregate), [data, island, isAggregate])
-  const distributedSolar = useMemo(
-    () => distributedSolarOf(data, solarDays, solarEnergyFiles, includeGxp, isAggregate),
-    [data, isAggregate, solarDays, solarEnergyFiles, includeGxp],
-  )
+  const distributedSolar = useMemo(() => {
+    const estimate = distributedSolarOf(data, solarDays, solarEnergyFiles, includeGxp, isAggregate)
+    return national && data ? withNationalSolar(data, estimate) : estimate
+  }, [data, national, isAggregate, solarDays, solarEnergyFiles, includeGxp])
 
   // The earlier period the view's compared with, charted once its data and its
   // distributed solar estimate have loaded: App's dispatch data for it, or every
