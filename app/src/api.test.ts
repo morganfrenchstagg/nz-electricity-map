@@ -117,9 +117,10 @@ describe("fetchDispatch(today's date)", () => {
     expect(requested.map((url) => url.search)).toEqual(['', '?since=21:55:00', ''])
   })
 
-  it('is an empty day until its first interval lands, which the API 404s for', async () => {
+  it('is null until its first interval lands, which the API 404s for', async () => {
     responses.push(404)
-    expect(await api.fetchDispatch(TODAY)).toEqual({ series: [], data: [], pricing: [] })
+    expect(await api.fetchDispatch(TODAY)).toBeNull()
+    expect(api.peekDispatch(TODAY)).toBeNull()
 
     // and it's checked again a minute later, in full
     responses.push(recent(['2026-10-14T00:00:00', 40]))
@@ -141,9 +142,36 @@ describe("fetchDispatch(a past day's date)", () => {
     ])
   })
 
-  it('is an error when the API has no such day', async () => {
+  it('is null when the API has no such day, and is asked for again next time', async () => {
     responses.push(404)
-    await expect(api.fetchDispatch('2026-10-13')).rejects.toThrow('HTTP 404')
+    expect(await api.fetchDispatch('2026-10-13')).toBeNull()
+
+    responses.push(recent(['2026-10-13T22:00:00', 50]))
+    expect(await api.fetchDispatch('2026-10-13')).toEqual(recent(['2026-10-13T22:00:00', 50]))
+  })
+
+  it('is an error when the API fails, rather than a day without data', async () => {
+    responses.push(500)
+    await expect(api.fetchDispatch('2026-10-13')).rejects.toThrow('HTTP 500')
+  })
+})
+
+describe('latestDispatchDayBefore', () => {
+  it('is the newest earlier day the API has', async () => {
+    responses.push(404, recent(['2026-10-12T22:00:00', 50]))
+    expect(await api.latestDispatchDayBefore(TODAY)).toBe('2026-10-12')
+    expect(requested.map((url) => url.pathname.split('/').pop())).toEqual(['2026-10-13', '2026-10-12'])
+  })
+
+  it('crosses month ends', async () => {
+    responses.push(recent(['2026-09-30T22:00:00', 50]))
+    expect(await api.latestDispatchDayBefore('2026-10-01')).toBe('2026-09-30')
+  })
+
+  it('gives up after a week of days without data', async () => {
+    responses.push(...Array<number>(7).fill(404))
+    expect(await api.latestDispatchDayBefore(TODAY)).toBeNull()
+    expect(requested).toHaveLength(7)
   })
 })
 

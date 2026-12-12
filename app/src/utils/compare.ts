@@ -20,8 +20,8 @@ export type CompareOption = 'prev' | 'week' | 'year' | 'custom'
 const DAY_MS = 24 * 60 * 60 * 1000
 const WEEK_DAYS = 7
 const YEAR_DAYS = 52 * WEEK_DAYS
-// The 3d view's rolling window, which its previous period is shifted by
-const RECENT_DAYS = 3
+// The 7d view's rolling window, which its previous period is shifted by
+const RECENT_DAYS = 7
 const NINETY_DAY_DAYS = 13 * WEEK_DAYS
 // 60 months by the week, so weekly totals still start on Mondays
 const FIVE_YEAR_WEEKS_DAYS = 261 * WEEK_DAYS
@@ -39,10 +39,12 @@ export function parseCompare(value: string | null): Compare | null {
   return value && isCustomCompare(value) && value >= FIRST_DAY ? value : null
 }
 
-// The choices a view offers, in the order its menu lists them. All has no
-// earlier period to compare with.
+// The choices a view offers, in the order its menu lists them. 7d's period
+// before is already a week earlier, and All has no earlier period to compare with.
 export function compareOptions(mode: DateMode): CompareOption[] {
   switch (mode.kind) {
+    case 'recent':
+      return ['prev', 'year', 'custom']
     case 'last90':
       return ['prev', 'year']
     case 'lastYear':
@@ -224,7 +226,7 @@ export function optionLabel(mode: DateMode, option: CompareOption): string {
         case 'date':
           return 'Day before'
         case 'recent':
-          return 'Previous 3 days'
+          return 'Previous 7 days'
         case 'range':
           return `Previous ${daysBetween(mode.from, mode.to)} days`
         case 'last90':
@@ -249,7 +251,7 @@ export function viewLabel(mode: DateMode): string {
     case 'today':
       return `${dayLabel(todayNZ())}, so far`
     case 'recent':
-      return 'Last 3 days'
+      return 'Last 7 days'
     case 'date':
       return dayLabel(mode.date)
     case 'range':

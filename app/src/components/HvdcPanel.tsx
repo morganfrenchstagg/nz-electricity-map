@@ -20,7 +20,7 @@ interface Props extends NodePanelProps {
 
 // The HVDC's transfer between the islands over the view's period, flowing north
 // above zero and south below it, or on the 90d, 1y, 5y and All views the energy
-// it sent each way. The 3d view only has em6's last day of it (see HvdcData).
+// it sent each way. The 7d view only has em6's last day of it (see HvdcData).
 export default function HvdcPanel({
   node,
   onClear,
@@ -32,6 +32,7 @@ export default function HvdcPanel({
   recentData,
   loading,
   error,
+  missingDays,
   onNodeChange,
   ...panel
 }: Props) {
@@ -116,6 +117,7 @@ export default function HvdcPanel({
           loading={dataLoading}
           error={dataError}
           empty={!chartOptions}
+          missingDays={missingDays}
         />
       </div>
     </Panel>

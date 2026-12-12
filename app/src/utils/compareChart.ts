@@ -95,24 +95,9 @@ export function priorLine({
   }
 }
 
-// A dotted total over a stack, on a band of the chart's background so it
-// stands out from the areas or columns under it: the band, then the line
-export function priorTotalLines(options: PriorLineOptions): Highcharts.SeriesLineOptions[] {
-  return [
-    {
-      ...priorLine({ ...options, lineWidth: 5 }),
-      id: `prior-${options.name} background`,
-      name: `${options.name} background`,
-      color: 'var(--color-surface)',
-      dashStyle: 'Solid',
-      marker: { enabled: false },
-      zIndex: 5,
-      accessibility: { enabled: false },
-      // The line's own data, so not in the chart's CSV (see chartCsv)
-      includeInDataExport: false,
-    },
-    priorLine({ ...options, lineWidth: 2 }),
-  ]
+// A dotted total over a stack, a little heavier than a fuel's own line
+export function priorTotalLine(options: PriorLineOptions): Highcharts.SeriesLineOptions {
+  return priorLine({ ...options, lineWidth: 2 })
 }
 
 // The change from an earlier value to the view's, e.g. "+12 MW (+5%)"

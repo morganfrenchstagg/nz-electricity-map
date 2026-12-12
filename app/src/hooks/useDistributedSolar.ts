@@ -192,7 +192,7 @@ export function shownWithSolar<T>(
 // once the data has loaded, it waits up to SOLAR_WAIT_MS for the estimate, so
 // the estimate isn't charted a moment after the rest. Meanwhile the last value
 // charted of the same kind (see chartKind) is held, e.g. the Today view's
-// while the 3d view's estimate loads, or null if there's none. After that the
+// while the 7d view's estimate loads, or null if there's none. After that the
 // data is charted without the estimate, which is added when it comes. `view`
 // tells one view's wait from the next. Nothing is waited on while `enabled` is false.
 export function useShownWithSolar<T>(

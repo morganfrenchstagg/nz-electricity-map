@@ -38,6 +38,7 @@ describe('parseCompare', () => {
 describe('compareOptions', () => {
   it('offers each view the choices that suit it', () => {
     expect(compareOptions(today)).toEqual(['prev', 'week', 'year', 'custom'])
+    expect(compareOptions(recent)).toEqual(['prev', 'year', 'custom'])
     expect(compareOptions({ kind: 'last90', aggregation: 'daily' })).toEqual(['prev', 'year'])
     expect(compareOptions({ kind: '5y', aggregation: 'monthly' })).toEqual(['prev'])
     expect(compareOptions({ kind: 'all', aggregation: 'annual' })).toEqual([])
@@ -64,14 +65,16 @@ describe('priorPeriod', () => {
     })
   })
 
-  it('shifts the 3d view by its rolling window, over the days it covers', () => {
+  it('shifts the 7d view by its rolling window, over the days it covers', () => {
     expect(priorPeriod(recent, 'prev')).toMatchObject({
-      mode: { kind: 'range', from: '2026-11-21', to: '2026-11-24' },
-      shift: { days: 3 },
-      label: '21 – 24 Nov',
+      mode: { kind: 'range', from: '2026-11-13', to: '2026-11-20' },
+      shift: { days: 7 },
+      label: '13 – 20 Nov',
     })
+    // A week earlier is the period before, so a link asking for it gets that
+    expect(priorPeriod(recent, 'week')).toMatchObject({ option: 'prev', shift: { days: 7 } })
     expect(priorPeriod(recent, '2026-11-03')).toMatchObject({
-      mode: { kind: 'range', from: '2026-11-03', to: '2026-11-06' },
+      mode: { kind: 'range', from: '2026-11-03', to: '2026-11-10' },
     })
   })
 
@@ -121,7 +124,7 @@ describe('priorPeriod', () => {
 describe('customStartBounds', () => {
   it('ends the earlier period by yesterday, before the view starts', () => {
     expect(customStartBounds(today)).toEqual({ min: '2009-01-01', max: '2026-11-26', days: 1 })
-    expect(customStartBounds(recent)).toEqual({ min: '2009-01-01', max: '2026-11-23', days: 4 })
+    expect(customStartBounds(recent)).toEqual({ min: '2009-01-01', max: '2026-11-19', days: 8 })
   })
 })
 

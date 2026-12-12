@@ -127,8 +127,8 @@ function lastJson<T>(path: string): T | undefined {
 // Nothing new can arrive for today's live day until an interval after its
 // newest row. The API publishes each interval a few minutes late, so after
 // that it's checked again once a minute, as is a day with none yet.
-function untilNextDispatch(data: RecentData): number {
-  const newest = data.data[data.data.length - 1]
+function untilNextDispatch(data: RecentData | null): number {
+  const newest = data?.data[data.data.length - 1]
   const due = newest ? nzLocalMs(newest[0] as string) + DISPATCH_INTERVAL_MS - nzNowMs() : 0
   return Math.max(due, MINUTE_MS)
 }
@@ -147,9 +147,6 @@ export function fetchTransmissionLines(): Promise<GeoJSON.FeatureCollection> {
   return cachedJson('transmission-lines')
 }
 
-// Today's live day until its first interval lands, which the API 404s for
-const emptyDay = (): RecentData => ({ series: [], data: [], pricing: [] })
-
 // Today's live day, which gains an interval every 5 minutes. Once some of it is
 // held, only the newest few intervals are fetched again along with any new ones
 // (see refetchSince), after their time of day, as the date is in the path. The
@@ -157,28 +154,43 @@ const emptyDay = (): RecentData => ({ series: [], data: [], pricing: [] })
 // as the held rows' columns no longer line up (see appendToDay).
 async function loadLiveDay(
   day: string,
-  held: RecentData | undefined,
-): Promise<{ value: RecentData; maxAgeMs: number }> {
+  held: RecentData | null | undefined,
+): Promise<{ value: RecentData | null; maxAgeMs: number }> {
   const path = `dispatch/${day}`
   const since = held && refetchSince(held)
-  if (!held || !since) return getJson(path, emptyDay())
+  if (!held || !since) return getJson(path, null)
   const added = await getJson<RecentData>(`${path}?since=${since.slice(11)}`)
   const value = appendToDay(held, added.value, since)
-  return value ? { ...added, value } : getJson(path, emptyDay())
+  return value ? { ...added, value } : getJson(path, null)
 }
 
 // `day` is a "YYYY-MM-DD" NZ date. Today's is the live dispatch so far, kept up
 // to date from its newest intervals. Every other day follows its max-age:
 // yesterday's is fetched again every few minutes while it's still live, until
-// EMI's file for it replaces it, and EMI's days are kept for a day.
-export function fetchDispatch(day: string): Promise<RecentData> {
+// EMI's file for it replaces it, and EMI's days are kept for a day. Null for a
+// day the API 404s, as today's does until its first interval lands, which is
+// asked for again on the next call.
+export function fetchDispatch(day: string): Promise<RecentData | null> {
   const path = `dispatch/${day}`
-  if (day !== todayNZ()) return cachedJson(path)
+  if (day !== todayNZ()) return cachedJson<RecentData | null>(path, { notFound: null })
   return cachedJson(path, { freshFor: untilNextDispatch, load: (held) => loadLiveDay(day, held) })
 }
 
-export function peekDispatch(day: string): RecentData | undefined {
+export function peekDispatch(day: string): RecentData | null | undefined {
   return lastJson(`dispatch/${day}`)
+}
+
+// How far back latestDispatchDayBefore looks
+const LOOKBACK_DAYS = 7
+
+// The latest day before `day` that the API has dispatch for, newest first and
+// up to a week back, or null if none of them have any
+export async function latestDispatchDayBefore(day: string): Promise<string | null> {
+  for (let back = 1; back <= LOOKBACK_DAYS; back++) {
+    const date = new Date(Date.parse(`${day}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10)
+    if (await fetchDispatch(date)) return date
+  }
+  return null
 }
 
 // `date` is a "YYYY-MM-DD" date, or 'latest' for the latest-available date.

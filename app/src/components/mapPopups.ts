@@ -103,7 +103,7 @@ function unitBarHtml(u: PopupUnit, genMW: number | null, reversed = false): stri
 }
 
 // `period` is what the map shows (see periodOf): its units, and their outages at its end.
-// The `live` views (Today and 3d) also list units still being commissioned once they're
+// The `live` views (Today and 7d) also list units still being commissioned once they're
 // dispatching, shown as though in full outage so they don't count towards capacity.
 // Units retired by its end are listed without capacity, except those that moved node
 // (as Pātea's did), which are only listed at the node they moved to. A unit that

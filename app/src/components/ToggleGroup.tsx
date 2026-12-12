@@ -57,7 +57,7 @@ export type Period = 'today' | 'recent' | 'last90' | 'lastYear' | '5y' | 'all'
 
 const PERIODS: { kind: Period; label: string; menuLabel?: string; title?: string }[] = [
   { kind: 'today', label: 'Today' },
-  { kind: 'recent', label: '3d', menuLabel: '3 days', title: 'Last 3 days' },
+  { kind: 'recent', label: '7d', menuLabel: '7 days', title: 'Last 7 days' },
   { kind: 'last90', label: '90d', menuLabel: '90 days', title: 'Last 13 weeks' },
   { kind: 'lastYear', label: '1y', menuLabel: '1 year', title: 'Last 52 weeks' },
   { kind: '5y', label: '5y', menuLabel: '5 years', title: 'Last 60 months' },
@@ -76,7 +76,7 @@ interface PeriodToggleProps {
   calendar: ReactNode
 }
 
-// The Today | 3d | 90d | 1y | 5y | All toggle shared by the node panels and GridOverviewPanel.
+// The Today | 7d | 90d | 1y | 5y | All toggle shared by the node panels and GridOverviewPanel.
 export function PeriodToggle({
   dateMode,
   onSelect,

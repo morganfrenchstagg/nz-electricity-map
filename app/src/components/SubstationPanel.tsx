@@ -152,6 +152,7 @@ export default function SubstationPanel({
   recentData,
   loading,
   error,
+  missingDays,
   onNodeChange,
   ...panel
 }: Props) {
@@ -683,6 +684,7 @@ export default function SubstationPanel({
           loading={dataLoading || waitingForSolar}
           error={dataError}
           empty={!chartData}
+          missingDays={missingDays}
         />
       </div>
     </Panel>

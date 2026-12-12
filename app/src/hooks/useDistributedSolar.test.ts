@@ -11,9 +11,18 @@ describe('solarDatesOf', () => {
     vi.useRealTimers()
   })
 
-  it('is today for the Today view, and each day 3d reaches back over', () => {
+  it('is today for the Today view, and each day 7d reaches back over', () => {
     expect(solarDatesOf({ kind: 'today' })).toEqual(['2026-10-26'])
-    expect(solarDatesOf({ kind: 'recent' })).toEqual(['2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26'])
+    expect(solarDatesOf({ kind: 'recent' })).toEqual([
+      '2026-10-19',
+      '2026-10-20',
+      '2026-10-21',
+      '2026-10-22',
+      '2026-10-23',
+      '2026-10-24',
+      '2026-10-25',
+      '2026-10-26',
+    ])
   })
 
   it('is each day of a past day or range', () => {
@@ -92,7 +101,7 @@ describe('shownWithSolar', () => {
 
   it('charts what’s held for the same kind of chart while it waits', () => {
     const held = { kind: 'dispatch', value: today }
-    expect(shownWithSolar<View>({ data: '3d', solar: null }, 'dispatch', true, true, held)).toEqual({
+    expect(shownWithSolar<View>({ data: '7d', solar: null }, 'dispatch', true, true, held)).toEqual({
       shown: today,
       held,
     })

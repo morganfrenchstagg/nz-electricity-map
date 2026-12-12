@@ -3,6 +3,7 @@ import type Highcharts from 'highcharts'
 import type { HvdcData } from '../types'
 import { hvdcChartOptions, hvdcEnergyChartOptions } from './hvdcChart'
 import { nzLocalMs } from './time'
+import { priorPeriod } from './compare'
 
 const series = ['northFlow', 'southFlow', 'northLimit', 'southLimit']
 
@@ -41,14 +42,11 @@ describe('hvdcChartOptions', () => {
   })
 
   it('labels each limit at its end', () => {
-    const labels = (name: string) =>
-      (seriesNamed(hvdcChartOptions(hvdc)!, name).data as Highcharts.PointOptionsObject[]).map(
-        (point) =>
-          (point.dataLabels as Highcharts.DataLabelsOptions).enabled &&
-          (point.dataLabels as Highcharts.DataLabelsOptions).format,
-      )
-    expect(labels('North limit')).toEqual([false, false, 'North limit: 1,100 MW'])
-    expect(labels('South limit')).toEqual([false, false, 'South limit: 660 MW'])
+    const label = (name: string) =>
+      seriesNamed(hvdcChartOptions(hvdc)!, name).dataLabels as Highcharts.DataLabelsOptions
+    const end = { property: 'x', operator: '===', value: ms('2026-10-28T21:00:00') }
+    expect(label('North limit')).toMatchObject({ filter: end, format: 'North limit: 1,100 MW' })
+    expect(label('South limit')).toMatchObject({ filter: end, format: 'South limit: 660 MW' })
   })
 
   it('breaks the line where em6 has a gap of hours', () => {
@@ -62,6 +60,22 @@ describe('hvdcChartOptions', () => {
     const xAxis = hvdcChartOptions(hvdc, times)!.xAxis as Highcharts.XAxisOptions
     expect([xAxis.min, xAxis.max]).toEqual([ms('2026-10-27T00:00:00'), ms('2026-10-28T23:55:00')])
     expect(xAxis.plotLines?.map((line) => line.value)).toEqual([ms('2026-10-28T00:00:00')])
+  })
+
+  // The chart's updated in place, matching series by id, so a comparison put
+  // first can't shift the transfer into the north limit's place
+  it('keeps each series by id, with or without a comparison', () => {
+    // The day before's transfer, as the same day's moved a day back
+    const period = priorPeriod({ kind: 'date', date: '2026-10-29' }, 'prev')!
+    const prior = { hvdc, period }
+    const ids = (options: Highcharts.Options) => options.series!.map((s) => s.id)
+    expect(ids(hvdcChartOptions(hvdc)!)).toEqual(['transfer', 'north-limit', 'south-limit'])
+    expect(ids(hvdcChartOptions(hvdc, undefined, prior)!)).toEqual([
+      `prior-Transfer, ${period.label}`,
+      'transfer',
+      'north-limit',
+      'south-limit',
+    ])
   })
 
   it('has no chart without flows', () => {

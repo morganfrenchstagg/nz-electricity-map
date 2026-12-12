@@ -8,6 +8,7 @@ import {
   isLiveMode,
   isPastMode,
   mergeData,
+  mergeDays,
   MAX_RANGE_DAYS,
   periodMode,
   periodOf,
@@ -54,8 +55,17 @@ describe('dispatchDatesOf', () => {
     expect(dispatchDatesOf({ kind: 'all', aggregation: 'annual' })).toEqual(['2026-10-26'])
   })
 
-  it("is the 4 days 3d's 72 hours reach into", () => {
-    expect(dispatchDatesOf({ kind: 'recent' })).toEqual(['2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26'])
+  it("is the 8 days 7d's 168 hours reach into", () => {
+    expect(dispatchDatesOf({ kind: 'recent' })).toEqual([
+      '2026-10-19',
+      '2026-10-20',
+      '2026-10-21',
+      '2026-10-22',
+      '2026-10-23',
+      '2026-10-24',
+      '2026-10-25',
+      '2026-10-26',
+    ])
   })
 
   it('is the day or range picked', () => {
@@ -73,7 +83,16 @@ describe('dispatchDatesOf', () => {
     vi.setSystemTime('2026-10-26T11:00:00Z')
     expect(dispatchDatesOf({ kind: 'today' })).toEqual(['2026-10-27'])
     expect(dispatchDatesOf({ kind: 'lastYear', aggregation: 'weekly' })).toEqual(['2026-10-27'])
-    expect(dispatchDatesOf({ kind: 'recent' })).toEqual(['2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27'])
+    expect(dispatchDatesOf({ kind: 'recent' })).toEqual([
+      '2026-10-20',
+      '2026-10-21',
+      '2026-10-22',
+      '2026-10-23',
+      '2026-10-24',
+      '2026-10-25',
+      '2026-10-26',
+      '2026-10-27',
+    ])
   })
 })
 
@@ -93,6 +112,26 @@ describe('within', () => {
     expect(trimmed.pricing.map((row) => row[0])).toEqual(['2026-10-23T22:00:00', '2026-10-26T21:55:00'])
     expect(trimmed.hvdc?.data.map((row) => row[0])).toEqual(['2026-10-23T22:00:00'])
     expect(trimmed.series).toBe(data.series)
+  })
+})
+
+describe('mergeDays', () => {
+  const day = (ts: string): RecentData => ({ series: ['ATI2201 ATI0'], data: [[ts, 50]], pricing: [[ts, 100]] })
+
+  it('lists the days the API has no data for, and merges the rest', () => {
+    const { data, missing } = mergeDays(
+      ['2026-10-23', '2026-10-24', '2026-10-25'],
+      [day('2026-10-23T22:00:00'), null, day('2026-10-25T22:00:00')],
+    )
+    expect(missing).toEqual(['2026-10-24'])
+    expect(data.data.map((row) => row[0])).toEqual(['2026-10-23T22:00:00', '2026-10-25T22:00:00'])
+  })
+
+  it('is an empty day when none of them have data', () => {
+    expect(mergeDays(['2026-10-23'], [null])).toEqual({
+      data: { series: [], data: [], pricing: [] },
+      missing: ['2026-10-23'],
+    })
   })
 })
 
@@ -167,7 +206,7 @@ describe('isAggregateMode', () => {
 })
 
 describe('isLiveMode', () => {
-  it('is true for Today and 3d, the views kept up to date', () => {
+  it('is true for Today and 7d, the views kept up to date', () => {
     expect(isLiveMode({ kind: 'today' })).toBe(true)
     expect(isLiveMode({ kind: 'recent' })).toBe(true)
   })
@@ -265,8 +304,8 @@ describe('periodOf', () => {
 
   const now = () => nzLocalMs('2026-10-13T14:30:00')
 
-  it('covers the last three days for 3d, and since midnight for Today', () => {
-    expect(periodOf({ kind: 'recent' })).toEqual({ from: nzLocalMs('2026-10-10T14:30:00'), to: now() })
+  it('covers the last seven days for 7d, and since midnight for Today', () => {
+    expect(periodOf({ kind: 'recent' })).toEqual({ from: nzLocalMs('2026-10-06T14:30:00'), to: now() })
     expect(periodOf({ kind: 'today' })).toEqual({ from: nzLocalMs('2026-10-13T00:00:00'), to: now() })
   })
 

@@ -45,7 +45,7 @@ Highcharts.setOptions({
 
 // Below that threshold the accessibility module gives every point of a series
 // without markers a hidden one of its own, for keyboard navigation. A chart
-// updated in place to more points than that (Today switched to 3d) keeps them,
+// updated in place to more points than that (Today switched to 7d) keeps them,
 // as Series.update forgets they were forced, and each one hovered stays drawn
 // from then on. Highcharts only clears them away in styled mode (#24164).
 Highcharts.addEvent(Highcharts.Series, 'afterRender', function (this: Highcharts.Series) {

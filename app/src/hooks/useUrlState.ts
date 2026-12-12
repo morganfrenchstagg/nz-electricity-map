@@ -20,7 +20,7 @@ export type ViewMode = 'generation' | 'offers'
 //                   ?node=generator:HLY, substation:OTA or hvdc, from older links,
 //                   opens its page.
 //   ?mode=          today | recent | last90 | lastYear | 5y | all (today by
-//                   default, recent, the last 3 days, on a station's page, and
+//                   default, recent, the last 7 days, on a station's page, and
 //                   all on a generator's history's, which leaves it out), with
 //   ?aggregation=   a view's totals when they aren't its default: weekly for
 //                   90d, daily for 1y, weekly for 5y, or monthly or quarterly
@@ -84,7 +84,7 @@ function readUrl(): UrlState {
     date = day('date')
   // The 30d view was dropped for 90d, which its old links open instead
   const mode = p.get('mode') === 'last30' ? 'last90' : p.get('mode')
-  // A station's page opens at its last 3 days, a generator's history at All, and
+  // A station's page opens at its last 7 days, a generator's history at All, and
   // the rest of the site at today
   const pathNode = nodeParamOfPath(window.location.pathname)
   const period =

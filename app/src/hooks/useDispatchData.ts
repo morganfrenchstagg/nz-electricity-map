@@ -57,7 +57,7 @@ export function periodMode(kind: Exclude<DateMode['kind'], 'date' | 'range'>, ag
 // totals (see AggregationToggle)
 export type AggregateMode = Extract<DateMode, { kind: 'last90' | 'lastYear' | '5y' | 'all' }>
 
-// Today and 3d are the only views kept up to date. Past days and aggregates are
+// Today and 7d are the only views kept up to date. Past days and aggregates are
 // left alone until one of them is picked again.
 export function isLiveMode(mode: DateMode): mode is Extract<DateMode, { kind: 'recent' | 'today' }> {
   return mode.kind === 'recent' || mode.kind === 'today'
@@ -76,8 +76,8 @@ export function isPastMode(mode: DateMode): mode is Extract<DateMode, { kind: 'd
   return mode.kind === 'date' || mode.kind === 'range'
 }
 
-// How much the 3d view's rolling window holds
-const RECENT_DAYS = 3
+// How much the 7d view's rolling window holds
+const RECENT_DAYS = 7
 const DAY_MS = 24 * 60 * 60 * 1000
 
 // The span of time a view's data covers, to show the units in service then. The
@@ -124,7 +124,7 @@ function isoDate(ms: number): string {
 }
 
 // The NZ days of dispatch a view fetches, oldest first: each day it covers.
-// 3d's 72 hours reach into 4 of them (see within). The aggregate views chart
+// 7d's 168 hours reach into 8 of them (see within). The aggregate views chart
 // MWh totals, but take today's for the map under them, which shows its latest
 // interval.
 export function dispatchDatesOf(mode: DateMode): string[] {
@@ -133,7 +133,7 @@ export function dispatchDatesOf(mode: DateMode): string[] {
   return datesBetween(isoDate(from), isoDate(to))
 }
 
-// A view's rows from `from` on, which keeps 3d to its last 72 hours of the 4
+// A view's rows from `from` on, which keeps 7d to its last 168 hours of the 8
 // days it fetches
 export function within(data: RecentData, from: number): RecentData {
   const start = new Date(from).toISOString().slice(0, 19)
@@ -181,18 +181,34 @@ export function mergeData(days: RecentData[]): RecentData {
   return { series: seriesUnion, data: allData.sort(byTs), pricing: allPricing.sort(byTs), ...(hvdc && { hvdc }) }
 }
 
+const EMPTY_DAY: RecentData = { series: [], data: [], pricing: [] }
+
+// The days the API has no data for (null, as it 404s them), and the rest
+// merged, which is an empty day when there are none
+export function mergeDays(dates: string[], days: (RecentData | null)[]): { data: RecentData; missing: string[] } {
+  const held = days.filter((day) => day !== null)
+  return {
+    data: held.length ? mergeData(held) : EMPTY_DAY,
+    missing: dates.filter((_, i) => days[i] === null),
+  }
+}
+
 // A view's dispatch data, or nothing for a null mode. `loadedFor` is the mode
 // recentData was loaded for, which is the last one's until the new one loads.
+// `missingDays` are the days the view charts that the API has no data for,
+// which leaves out today's under the aggregate views, as that's only the map's.
 export function useDispatchData(mode: DateMode | null): {
   recentData: RecentData | null
   loadedFor: DateMode | null
   loading: boolean
   error: string | null
+  missingDays: string[]
 } {
   const [recentData, setRecentData] = useState<RecentData | null>(null)
   const [loadedFor, setLoadedFor] = useState<DateMode | null>(null)
   const [loading, setLoading] = useState(mode !== null)
   const [error, setError] = useState<string | null>(null)
+  const [missingDays, setMissingDays] = useState<string[]>([])
 
   useEffect(() => {
     if (!mode) {
@@ -200,20 +216,22 @@ export function useDispatchData(mode: DateMode | null): {
       setLoadedFor(null)
       setLoading(false)
       setError(null)
+      setMissingDays([])
       return
     }
     const view = mode
     let cancelled = false
-    let shown: RecentData[] | null = null
+    let shown: (RecentData | null)[] | null = null
     const live = isLiveMode(mode)
 
-    function show(days: RecentData[]) {
+    function show(dates: string[], days: (RecentData | null)[]) {
       const prev = shown
       // Most polls hand back the same cached days, which would re-chart for nothing
       if (prev && days.length === prev.length && days.every((d, i) => d === prev[i])) return
       shown = days
-      const merged = mergeData(days)
-      setRecentData(view.kind === 'recent' ? within(merged, periodOf(view).from) : merged)
+      const { data, missing } = mergeDays(dates, days)
+      setRecentData(view.kind === 'recent' ? within(data, periodOf(view).from) : data)
+      setMissingDays(isAggregateMode(view) ? [] : missing)
       setLoadedFor(view)
       setLoading(false)
       setError(null)
@@ -223,14 +241,14 @@ export function useDispatchData(mode: DateMode | null): {
       // Worked out on each load, so the live views move on to the next day at midnight
       const dates = dispatchDatesOf(view)
       const cached = dates.map((date) => peekDispatch(date))
-      if (cached.every((d) => d !== undefined)) show(cached)
+      if (cached.every((d) => d !== undefined)) show(dates, cached)
       else {
         setLoading(true)
         setError(null)
       }
       try {
         const days = await Promise.all(dates.map((date) => fetchDispatch(date)))
-        if (!cancelled) show(days)
+        if (!cancelled) show(dates, days)
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unknown error')
@@ -248,5 +266,5 @@ export function useDispatchData(mode: DateMode | null): {
     }
   }, [mode])
 
-  return { recentData, loadedFor, loading, error }
+  return { recentData, loadedFor, loading, error, missingDays }
 }
