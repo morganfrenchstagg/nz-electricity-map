@@ -91,8 +91,7 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
       name: RENEWABLE,
       color: RENEWABLE_COLOUR,
       fillOpacity: 0.25,
-      // Filled down to the axis's minimum, which needn't be zero (see yAxis)
-      threshold: null,
+      threshold: 0,
       lineWidth: 2,
       // withGaps would read every step between aggregate totals as a gap
       data: isAggregate ? points : withGaps(points),
@@ -136,13 +135,10 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
       dateTimeLabelFormats: DATETIME_LABEL_FORMATS,
       plotLines: isAggregate ? [] : midnightPlotLines(times),
     },
-    // Zoomed in to the share's range, which usually sits high, but at least
-    // 20 points of it so the 5-minute data's jitter doesn't read as swings
     yAxis: {
       title: { text: PERCENT_UNIT.label },
-      floor: 0,
+      min: 0,
       max: 100,
-      minRange: 20,
       gridLineDashStyle: 'Dash',
     },
     tooltip: {
