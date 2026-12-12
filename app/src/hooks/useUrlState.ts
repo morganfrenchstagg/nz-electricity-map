@@ -35,6 +35,7 @@ export type ViewMode = 'generation' | 'offers'
 //   ?chart=line     the charts' lines in place of stacks, and any other chart
 //                   setting that isn't its default under its own param (see chartSettings)
 //   ?expanded=true  the panel is expanded
+//   ?flows=true     the map shows the lines' estimated power flow (see lineFlows)
 //   /pipeline       the pipeline modal is open, in place of the station's path
 // Any other params the link had (e.g. utm_source, or a flag in featureFlags.ts)
 // are kept, after these.
@@ -51,6 +52,7 @@ const PARAMS = [
   'fuels',
   ...CHART_SETTING_PARAMS,
   'expanded',
+  'flows',
 ]
 
 const PERIOD_MODES = ['today', 'recent', 'last90', 'lastYear', '5y', 'all'] as const
@@ -66,6 +68,7 @@ interface UrlState {
   activeFuels: Set<string> | null
   chartSettings: ChartSettings
   expanded: boolean
+  showFlows: boolean
   pipelineOpen: boolean
 }
 
@@ -105,6 +108,7 @@ function readUrl(): UrlState {
     activeFuels: fuels ? new Set(fuels.split(',').filter(Boolean)) : null,
     chartSettings: readChartSettings(p),
     expanded: p.get('expanded') === 'true',
+    showFlows: p.get('flows') === 'true',
     pipelineOpen: window.location.pathname === '/pipeline',
   }
 }
@@ -134,6 +138,7 @@ function writeUrl(state: UrlState) {
   if (state.activeFuels) p.set('fuels', [...state.activeFuels].join(','))
   writeChartSettings(state.chartSettings, p)
   if (state.expanded) p.set('expanded', 'true')
+  if (state.showFlows) p.set('flows', 'true')
   for (const [key, value] of new URLSearchParams(window.location.search)) {
     if (!PARAMS.includes(key)) p.append(key, value)
   }
@@ -205,6 +210,7 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
   const [activeFuels, setActiveFuels] = useState(initial.activeFuels)
   const [chartSettings, setChartSettings] = useState(initial.chartSettings)
   const [expanded, setExpanded] = useState(initial.expanded)
+  const [showFlows, setShowFlows] = useState(initial.showFlows)
   const [pipelineOpen, setPipelineOpen] = useState(initial.pipelineOpen)
   // The generator the URL opened at, once it's found, which the map zooms in on
   // (see Map). Picking another node does away with it, but closing the panel
@@ -260,9 +266,22 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
       activeFuels,
       chartSettings,
       expanded,
+      showFlows,
       pipelineOpen,
     })
-  }, [node, nodePath, dateMode, compare, viewMode, tradingPeriod, activeFuels, chartSettings, expanded, pipelineOpen])
+  }, [
+    node,
+    nodePath,
+    dateMode,
+    compare,
+    viewMode,
+    tradingPeriod,
+    activeFuels,
+    chartSettings,
+    expanded,
+    showFlows,
+    pipelineOpen,
+  ])
 
   return {
     selectedNode,
@@ -282,6 +301,8 @@ export function useUrlState(generators: Generator[], substations: Substation[]) 
     setChartSettings,
     expanded,
     setExpanded,
+    showFlows,
+    setShowFlows,
     pipelineOpen,
     setPipelineOpen,
   }
