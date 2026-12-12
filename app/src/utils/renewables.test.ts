@@ -43,7 +43,7 @@ describe('renewableShares', () => {
 })
 
 describe('renewableChartOptions', () => {
-  it('charts each time’s percentage, up to 100%', () => {
+  it('charts each time’s percentage, from 0 to 100%', () => {
     const { options, unit } = renewableChartOptions({
       data,
       shares: renewableShares(data, fuelToIndices, []),
@@ -52,7 +52,7 @@ describe('renewableChartOptions', () => {
       prior: null,
     })
     expect(unit.label).toBe('%')
-    expect(options.yAxis).toMatchObject({ floor: 0, max: 100 })
+    expect(options.yAxis).toMatchObject({ min: 0, max: 100 })
     const series = options.series as Highcharts.SeriesAreaOptions[]
     expect(series).toHaveLength(1)
     expect((series[0].data as [number, number | null][]).map(([, y]) => y)).toEqual([80, null, 60])
