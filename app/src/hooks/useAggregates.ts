@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { RecentData } from '../types'
 import { isAggregateMode, mergeData } from './useDispatchData'
-import type { AggregateMode, DateMode } from './useDispatchData'
-import { fetchAggregates } from '../api'
+import type { AggregateMode, AllAggregation, DateMode } from './useDispatchData'
+import { fetchAggregates, fetchQuarterlyGeneration } from '../api'
+import type { QuarterlyGeneration } from '../api'
+import { DISTRIBUTED_SOLAR_FUEL_CODE, fuelCodeOf } from '../utils/colours'
 import { nzLocalMs, todayNZ } from '../utils/time'
 
 export const NINETY_DAY_RANGE_WEEKS = 13
@@ -181,20 +183,109 @@ export function aggregateWindow(mode: AggregateMode, shift?: Shift): { from: str
   }
 }
 
+// Rows, in order, summed into a row for each longer period, keyed by the
+// period's first day (`startOf` a row's). A period missing rows sums the ones it has.
+function sumPeriods(rows: (string | number)[][], startOf: (date: string) => string): (string | number)[][] {
+  const periods: (string | number)[][] = []
+  for (const [date, ...values] of rows) {
+    const start = startOf(date as string)
+    const period = periods[periods.length - 1]
+    if (period?.[0] === start)
+      values.forEach((v, i) => {
+        period[i + 1] = (period[i + 1] as number) + (v as number)
+      })
+    else periods.push([start, ...values])
+  }
+  return periods
+}
+
 // Monthly rows, in order, summed into a row for each calendar quarter, keyed
 // by the quarter's first day. A quarter missing months sums the ones it has.
 export function sumQuarters(rows: (string | number)[][]): (string | number)[][] {
-  const quarters: (string | number)[][] = []
-  for (const [date, ...values] of rows) {
-    const start = quarterStart(date as string)
-    const quarter = quarters[quarters.length - 1]
-    if (quarter?.[0] === start)
-      values.forEach((v, i) => {
-        quarter[i + 1] = (quarter[i + 1] as number) + (v as number)
+  return sumPeriods(rows, quarterStart)
+}
+
+// GridOverviewPanel's All view charts New Zealand's generation by fuel from
+// 1974 (see fetchQuarterlyGeneration), which only comes by quarter, so it has
+// no monthly totals.
+export const NATIONAL_FIRST_YEAR = '1974'
+export type NationalAggregation = Exclude<AllAggregation, 'monthly'>
+
+// New Zealand had no grid-scale solar before 2016, so the national totals'
+// solar before then is embedded solar (MBIE's), charted as such. The estimate
+// of embedded solar (see utils/distributedSolar) takes over from July 2015.
+const EMBEDDED_SOLAR_UNTIL = '2016-01-01'
+
+// A national total's fuel code in the quarter starting on `date`
+function nationalFuelCode(fuel: string, date: string): string {
+  const code = fuelCodeOf(fuel)
+  return code === 'SOL' && date < EMBEDDED_SOLAR_UNTIL ? DISTRIBUTED_SOLAR_FUEL_CODE : code
+}
+
+// The national quarterly totals shaped like dispatch data, with a column for
+// each fuel code instead of each node (the fuels with the same code summed), by
+// quarter or summed into years, each timestamped at local midnight at its start.
+// The current quarter and year are the ones so far.
+export function nationalRows(generation: QuarterlyGeneration, aggregation: NationalAggregation): RecentData {
+  const codes = generation.data.map(([date]) => generation.series.map((fuel) => nationalFuelCode(fuel, date)))
+  const series = [...new Set(codes.flat())]
+  const quarters = generation.data.map(([date, ...values], q) => {
+    const row: (string | number)[] = [date, ...series.map(() => 0)]
+    values.forEach((v, i) => {
+      const column = series.indexOf(codes[q][i]) + 1 // +1: col 0 is the date
+      row[column] = (row[column] as number) + v
+    })
+    return row
+  })
+  const rows = aggregation === 'annual' ? sumPeriods(quarters, (date) => `${date.slice(0, 4)}-01-01`) : quarters
+  return { series, data: rows.map(([date, ...values]) => [`${date}T00:00:00`, ...values]), pricing: [] }
+}
+
+/**
+ * New Zealand's generation by fuel since 1974, by quarter or year (see
+ * nationalRows), for GridOverviewPanel's All view. Null to skip fetching.
+ */
+export function useNationalGeneration(aggregation: NationalAggregation | null): {
+  aggregateData: RecentData | null
+  loading: boolean
+  error: string | null
+} {
+  const [generation, setGeneration] = useState<QuarterlyGeneration | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const enabled = aggregation !== null
+
+  // One file has both views' totals, so switching between them doesn't fetch it
+  // again. Fetched again once it's expired (see cachedJson) when it's next enabled.
+  useEffect(() => {
+    if (!enabled) {
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    fetchQuarterlyGeneration()
+      .then((g) => {
+        if (cancelled) return
+        setGeneration(g)
+        setLoading(false)
       })
-    else quarters.push([start, ...values])
-  }
-  return quarters
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setError(err instanceof Error ? err.message : 'Unknown error')
+        setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
+
+  const aggregateData = useMemo(
+    () => (generation && aggregation ? nationalRows(generation, aggregation) : null),
+    [generation, aggregation],
+  )
+  return { aggregateData, loading, error }
 }
 
 /**
