@@ -4,7 +4,8 @@ import { ToggleButton } from 'react-aria-components'
 import Highcharts from 'highcharts'
 import { isAggregateMode, isLiveMode, periodOf } from '../hooks/useDispatchData'
 import type { DateMode } from '../hooks/useDispatchData'
-import { aggregatePeriodOf, useAggregates } from '../hooks/useAggregates'
+import { aggregatePeriodOf, useAggregates, useNationalGeneration } from '../hooks/useAggregates'
+import type { NationalAggregation } from '../hooks/useAggregates'
 import {
   chartKind,
   useDistributedSolar,
@@ -91,6 +92,15 @@ function fuelsOf(seriesFuel: string, fuels: string[], combineSolar: boolean): st
 }
 
 const FUEL_ORDER: readonly string[] = FUEL_CODE_ORDER
+
+// Fuels hidden until their button's clicked. Other, only in the All view's
+// quarters before October 1997 (see nationalRows), ends abruptly where the
+// metered data takes over.
+const HIDDEN_BY_DEFAULT: ReadonlySet<string> = new Set(['OTH'])
+
+function sameFuels(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && [...a].every((f) => b.has(f))
+}
 
 const NodePickerModal = lazy(() => import('./NodePickerModal'))
 const PipelineModal = lazy(() => import('./PipelineModal'))
@@ -202,6 +212,19 @@ function fuelIndicesOf(
   return fuelToIndices
 }
 
+// Each fuel's column in the All view's national totals, which come by fuel
+// code rather than by node (see nationalRows)
+function fuelColumnsOf(data: RecentData): Map<string, number[]> {
+  return new Map(data.series.map((fuel, i) => [fuel, [i + 1]]))
+}
+
+// The All view charts the national totals, which have no months, so All's
+// Monthly, picked in a node panel, is charted by quarter here. Null for the other views.
+function nationalAggregationOf(mode: DateMode): NationalAggregation | null {
+  if (mode.kind !== 'all') return null
+  return mode.aggregation === 'monthly' ? 'quarterly' : mode.aggregation
+}
+
 // A fuel's total at a row of the data. The HVDC's is what flowed in, or out
 // (as a negative), and null where there's none. Stacked, distributed solar is
 // charted at 0 where there's no estimate, as nulls part way up a stack draw
@@ -295,7 +318,7 @@ interface Props extends PanelProps {
 }
 
 export default function GridOverviewPanel({
-  dateMode,
+  dateMode: pickedDateMode,
   onDateModeChange,
   compare,
   onCompareChange,
@@ -315,18 +338,34 @@ export default function GridOverviewPanel({
   ...panel
 }: Props) {
   const { generators, substations } = useDefinitions()
+  // All charts New Zealand's generation by fuel since 1974, by quarter or year,
+  // in place of every node's totals since 1997. It's national, so the islands
+  // aren't offered.
+  const nationalAggregation = nationalAggregationOf(pickedDateMode)
+  const national = nationalAggregation !== null
+  const dateMode = useMemo(
+    (): DateMode =>
+      nationalAggregation && pickedDateMode.kind === 'all' && pickedDateMode.aggregation !== nationalAggregation
+        ? { kind: 'all', aggregation: nationalAggregation }
+        : pickedDateMode,
+    [pickedDateMode, nationalAggregation],
+  )
   const lastUpdated = useLastUpdated(recentData, dateMode)
-  const [island, setIsland] = useState<Island>('all')
+  const [pickedIsland, setIsland] = useState<Island>('all')
+  const island: Island = national ? 'all' : pickedIsland
   const [view, setView] = useState<View>('generation')
   const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
 
-  // The 90d, 1y, 5y and All views chart every node's MWh totals instead of the
-  // 5-minute dispatch data. Not fetched while the panel is hidden.
+  // The 90d, 1y and 5y views chart every node's MWh totals instead of the
+  // 5-minute dispatch data, and All the national totals. Not fetched while the
+  // panel is hidden.
   const aggregatePeriod = aggregatePeriodOf(dateMode)
   const isAggregate = aggregatePeriod !== null
-  const aggregates = useAggregates('all', isAggregateMode(dateMode) && visible ? dateMode : null)
+  const nodeAggregates = useAggregates('all', isAggregateMode(dateMode) && !national && visible ? dateMode : null)
+  const nationalGeneration = useNationalGeneration(visible ? nationalAggregation : null)
+  const aggregates = national ? nationalGeneration : nodeAggregates
   const dataLoading = isAggregate ? aggregates.loading : loading
   const dataError = isAggregate ? aggregates.error : error
 
@@ -399,7 +438,9 @@ export default function GridOverviewPanel({
     if (!data || generators.length === 0)
       return { fuels: [], fuelToIndices: new Map<string, number[]>(), fuelToUnits: new Map<string, Unit[]>() }
     const period = periodOf(dateMode)
-    const fuelToIndices = fuelIndicesOf(data, generators, island, period, isLiveMode(dateMode), isAggregate)
+    const fuelToIndices = national
+      ? fuelColumnsOf(data)
+      : fuelIndicesOf(data, generators, island, period, isLiveMode(dateMode), isAggregate)
     // Capacity counts every unit in service, including those that didn't
     // dispatch, which the data leaves out
     const fuelToUnits = new Map<string, Unit[]>()
@@ -421,7 +462,7 @@ export default function GridOverviewPanel({
       ...[...fuelToIndices.keys()].filter((f) => !(FUEL_CODE_ORDER as readonly string[]).includes(f)),
     ]
     return { fuels, fuelToIndices, fuelToUnits }
-  }, [data, generators, island, isAggregate, dateMode, hvdc, distributedSolar])
+  }, [data, generators, island, isAggregate, dateMode, national, hvdc, distributedSolar])
 
   // The island's demand, of all its fuels whichever are shown
   const demand = useMemo(
@@ -435,8 +476,12 @@ export default function GridOverviewPanel({
     [data, fuelToIndices, distributedSolar],
   )
 
-  // Memoised so the chart options below don't rebuild on every render
-  const effectiveFuels = useMemo(() => activeFuels ?? new Set(fuels), [activeFuels, fuels])
+  // Memoised so the chart options below don't rebuild on every render. With
+  // none picked, every fuel but those hidden by default.
+  const defaultFuels = useMemo(() => new Set(fuels.filter((f) => !HIDDEN_BY_DEFAULT.has(f))), [fuels])
+  const effectiveFuels = useMemo(() => activeFuels ?? defaultFuels, [activeFuels, defaultFuels])
+  // The fuels picked, or null for the default ones, which the URL leaves out
+  const pickFuels = (picked: Set<string>) => onActiveFuelsChange(sameFuels(picked, defaultFuels) ? null : picked)
 
   // Each series' fuel, a button each. Combined, embedded solar is charted in
   // grid-scale solar's series where there's both, and the fossil fuels in one
@@ -467,14 +512,15 @@ export default function GridOverviewPanel({
       if (show) next.add(f)
       else next.delete(f)
     }
-    // Hiding the only fuel showing shows them all again
-    onActiveFuelsChange(next.size === 0 || next.size === fuels.length ? null : next)
+    // Hiding the only fuel showing shows the default ones again
+    if (next.size === 0) onActiveFuelsChange(null)
+    else pickFuels(next)
   }
 
   // Shows a series alone, hiding every other
   function isolateFuel(fuel: string) {
     const isolated = fuelsOf(fuel, fuels, combineSolar)
-    onActiveFuelsChange(isolated.length === fuels.length ? null : new Set(isolated))
+    pickFuels(new Set(isolated))
   }
 
   // Stacked, the fuels are charted as their totals or, as proportions, as their
@@ -984,18 +1030,22 @@ export default function GridOverviewPanel({
 
       {/* Island + date picker toolbar */}
       <PanelToolbar toolbarRef={toolbarRef} compact={compactToolbar}>
-        <ToggleGroup
-          compact={compactToolbar}
-          ariaLabel="Island"
-          options={(['all', 'NI', 'SI'] as const).map((opt) => ({
-            key: opt,
-            label: opt === 'all' ? 'All' : opt === 'NI' ? 'North Island' : 'South Island',
-            menuLabel: opt === 'all' ? 'All islands' : undefined,
-            active: island === opt,
-            onClick: () => setIsland(opt),
-          }))}
-        />
-        {!compactToolbar && <div className="divider" />}
+        {!national && (
+          <>
+            <ToggleGroup
+              compact={compactToolbar}
+              ariaLabel="Island"
+              options={(['all', 'NI', 'SI'] as const).map((opt) => ({
+                key: opt,
+                label: opt === 'all' ? 'All' : opt === 'NI' ? 'North Island' : 'South Island',
+                menuLabel: opt === 'all' ? 'All islands' : undefined,
+                active: island === opt,
+                onClick: () => setIsland(opt),
+              }))}
+            />
+            {!compactToolbar && <div className="divider" />}
+          </>
+        )}
         <DateControls
           dateMode={dateMode}
           picker={datePicker}
@@ -1007,6 +1057,7 @@ export default function GridOverviewPanel({
           error={dataError}
           priorError={priorError}
           empty={!data}
+          national={national}
         />
         {/* At the toolbar's end, under the header's Close. The renewables chart doesn't follow the settings. */}
         <div className="toolbar-end">

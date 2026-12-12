@@ -17,6 +17,10 @@ const FUELS = [
   { code: 'DIE', label: 'Diesel', colour: 'rgb(135, 72, 0)', fuelNames: ['Diesel'], renewable: false },
   { code: 'FOSSIL', label: 'Fossil fuels', colour: 'rgb(176, 120, 64)', fuelNames: [], renewable: false },
   { code: 'BIO', label: 'Biomass', colour: '#6a3d9a', fuelNames: ['Biomass'], renewable: true },
+  // Only in the national quarterly totals: MBIE's biogas, wood and waste heat
+  // before October 1997, which no unit in the dispatch data generates. It's
+  // mostly wood, so it's counted as renewable, as MBIE counts bioenergy.
+  { code: 'OTH', label: 'Other', colour: '#9e9ac8', fuelNames: ['Other'], renewable: true },
   {
     code: 'BESS',
     label: 'Battery (discharging)',
@@ -88,6 +92,7 @@ export const FUEL_CODE_ORDER = [
   'GAS',
   'CLG',
   'BIO',
+  'OTH',
   'GEO',
   'BESS-C',
   'HVDC-OUT',
@@ -105,6 +110,16 @@ export const FUEL_NAME_SORT_INDEX: Record<string, number> = Object.fromEntries(
 export const FUEL_COLOURS: Record<string, string> = Object.fromEntries(
   FUELS.flatMap((f) => f.fuelNames.map((name) => [name, f.colour])),
 )
+
+const FUEL_NAME_CODES: Record<string, string> = Object.fromEntries(
+  FUELS.flatMap((f) => f.fuelNames.map((name) => [name, f.code])),
+)
+
+// The fuel code of a unit.fuel name, as the API names fuels. A name it doesn't
+// know (e.g. the API's Unknown) is Other.
+export function fuelCodeOf(fuel: string): string {
+  return FUEL_NAME_CODES[fuel] ?? 'OTH'
+}
 
 export function fuelColour(fuel: string): string {
   return FUEL_COLOURS[fuel] ?? DEFAULT_COLOUR

@@ -5,6 +5,7 @@ import {
   aggregateWindow,
   foldMovedNodes,
   MONTHLY_RANGE_MONTHS,
+  nationalRows,
   NINETY_DAY_RANGE_WEEKS,
   sumQuarters,
   WEEKLY_RANGE_WEEKS,
@@ -303,6 +304,36 @@ describe('sumQuarters', () => {
       ['2007-10-01', 1],
       ['2020-07-01', 2],
       ['2020-10-01', 3],
+    ])
+  })
+})
+
+describe('nationalRows', () => {
+  const generation = {
+    series: ['Hydro', 'Coal/Gas', 'Other', 'Unknown'],
+    data: [
+      ['1974-10-01', 100, 10, 1, 0],
+      ['1975-01-01', 200, 20, 2, 0],
+      ['1975-04-01', 300, 30, 0, 3],
+    ] as [string, ...number[]][],
+  }
+
+  it('has a column for each fuel code, summing fuels with the same one, timestamped at local midnight', () => {
+    expect(nationalRows(generation, 'quarterly')).toEqual({
+      series: ['HYD', 'CLG', 'OTH'],
+      data: [
+        ['1974-10-01T00:00:00', 100, 10, 1],
+        ['1975-01-01T00:00:00', 200, 20, 2],
+        ['1975-04-01T00:00:00', 300, 30, 3],
+      ],
+      pricing: [],
+    })
+  })
+
+  it("sums each year's quarters, keyed by 1 January", () => {
+    expect(nationalRows(generation, 'annual').data).toEqual([
+      ['1974-01-01T00:00:00', 100, 10, 1],
+      ['1975-01-01T00:00:00', 500, 50, 5],
     ])
   })
 })

@@ -335,3 +335,15 @@ export function fetchAggregates(path: string, nodes: string): Promise<AggregateR
   // A month or year with nothing aggregated yet (e.g. on the 1st) 404s
   return cachedJson(`dispatch/aggregates/${path}${query}`, { notFound: { series: [], data: [] } })
 }
+
+// New Zealand's generation (MWh) by fuel, named as unit.fuel is, in each
+// calendar quarter since 1974: a row for each quarter, by its first day. The
+// quarters before October 1997 are MBIE's, the rest the metered data's.
+export interface QuarterlyGeneration {
+  series: string[]
+  data: [string, ...number[]][]
+}
+
+export function fetchQuarterlyGeneration(): Promise<QuarterlyGeneration> {
+  return cachedJson('dispatch/aggregates/quarterly')
+}

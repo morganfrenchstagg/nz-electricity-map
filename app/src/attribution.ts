@@ -9,6 +9,10 @@ export const LINZ = { name: 'Toitū Te Whenua LINZ', url: 'https://www.linz.govt
 // The weather the distributed solar estimate is made from. Only credited in
 // InfoModal, as the map shows none of it.
 export const OPEN_METEO = { name: 'Open-Meteo.com', url: 'https://open-meteo.com/' }
+// The Grid Overview's All view's generation before October 1997, from MBIE's
+// electricity statistics. Only credited in InfoModal, as the map shows none of it.
+export const MBIE = { name: 'Ministry of Business, Innovation and Employment', url: 'https://www.mbie.govt.nz' }
+export const CC_BY_3_NZ_URL = 'https://creativecommons.org/licenses/by/3.0/nz/'
 
 // For maplibre's attribution control, which takes HTML
 const link = (url: string, text: string) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { CC_BY_URL, EMI, LINZ, OPEN_METEO, TRANSPOWER } from '../attribution'
+import { CC_BY_3_NZ_URL, CC_BY_URL, EMI, LINZ, MBIE, OPEN_METEO, TRANSPOWER } from '../attribution'
 
 const FRONTEND_SOURCE_URL = 'https://github.com/morganfrenchstagg/nz-electricity-map'
 const BACKEND_SOURCE_URL = 'https://github.com/morganfrenchstagg/nz-electricity-stats-api'
@@ -79,6 +79,14 @@ export default function InfoModal({ onClose }: { onClose: () => void }) {
                 API, nodal prices and volumes, and bids and offers data.
               </li>
               <li>
+                Generation before October 1997: MBIE's{' '}
+                <Link href="https://www.mbie.govt.nz/building-and-energy/energy-and-natural-resources/energy-statistics-and-modelling/energy-statistics/electricity-statistics/">
+                  electricity statistics
+                </Link>
+                , by quarter. They include cogeneration and generation embedded in local networks, which EMI's data
+                mostly doesn't, so the totals step down from October 1997.
+              </li>
+              <li>
                 Embedded solar: estimated for this site from the solar installed at each substation, in EMI's installed
                 distributed generation data, and <Link href={OPEN_METEO.url}>Open-Meteo</Link>'s weather forecasts.
               </li>
@@ -117,6 +125,10 @@ export default function InfoModal({ onClose }: { onClose: () => void }) {
             <ul>
               <li>
                 Electricity market data: © <Link href={EMI.url}>{EMI.name}</Link>, licensed under {ccBy}.
+              </li>
+              <li>
+                Generation before October 1997: © <Link href={MBIE.url}>{MBIE.name}</Link>, licensed under{' '}
+                <Link href={CC_BY_3_NZ_URL}>CC BY 3.0 NZ</Link>.
               </li>
               <li>
                 Transmission lines: © <Link href={TRANSPOWER.url}>{TRANSPOWER.name}</Link>, licensed under {ccBy}.
