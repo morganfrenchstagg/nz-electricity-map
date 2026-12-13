@@ -14,7 +14,7 @@ import {
 import type { AlignedPrior } from './compareChart'
 import { priorDescription, priorLine } from './compareChart'
 import type { PriorPeriod } from './compare'
-import { energyUnit, MW_UNIT, PERCENT_UNIT } from './format'
+import { PERCENT_UNIT } from './format'
 import type { DisplayUnit } from './format'
 import { nzLocalMs } from './time'
 
@@ -71,7 +71,7 @@ interface RenewableChartInput {
 }
 
 // The renewable share of the generation over time, as a percentage, with an
-// earlier period's as a dotted line. The tooltip gives what it's a share of.
+// earlier period's as a dotted line.
 export function renewableChartOptions({ data, shares, place, aggregatePeriod, prior }: RenewableChartInput): {
   options: Highcharts.Options
   unit: DisplayUnit
@@ -81,8 +81,6 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
   const ms = times.map(nzLocalMs)
   const points: [number, number | null][] = ms.map((x, r) => [x, shares[r].percent])
   const rowByMs = new Map(ms.map((x, r) => [x, r]))
-  // Aggregate totals are MWh, given in GWh unless they stay small
-  const unit = isAggregate ? energyUnit(Math.max(0, ...shares.map((s) => s.total))) : MW_UNIT
 
   const series: Highcharts.SeriesOptionsType[] = [
     {
@@ -158,8 +156,7 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
             : `<br/><span style="${muted}">${tooltipTime(prior!.ms[p], aggregatePeriod)}: <b>${PERCENT_UNIT.format(before)}</b> · ${pointsChange(share.percent, before)}</span>`
         return (
           `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/>` +
-          `<span style="color:${RENEWABLE_COLOUR}">●</span> ${RENEWABLE}: <b>${PERCENT_UNIT.format(share.percent)}</b><br/>` +
-          `<span style="${muted}">${unit.format(share.renewable / unit.size)} of ${unit.format(share.total / unit.size)} generated</span>` +
+          `<span style="color:${RENEWABLE_COLOUR}">●</span> ${RENEWABLE}: <b>${PERCENT_UNIT.format(share.percent)}</b>` +
           earlier
         )
       },
