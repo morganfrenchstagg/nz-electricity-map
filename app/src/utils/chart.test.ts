@@ -4,6 +4,7 @@ import {
   chartReach,
   dataInterval,
   extractChartData,
+  midnightPlotLines,
   timeChartAccessibility,
   tooltipTime,
   totalMWh,
@@ -97,6 +98,18 @@ describe('withGaps', () => {
 
   it('handles no points', () => {
     expect(withGaps([])).toEqual([])
+  })
+})
+
+describe('midnightPlotLines', () => {
+  it('draws a line at each midnight the data crosses', () => {
+    const lines = midnightPlotLines(['2026-12-12T23:55:00', '2026-12-13T00:00:00', '2026-12-13T23:55:00', '2026-12-14T00:00:00'])
+    expect(lines.map((line) => line.value)).toEqual([ms('2026-12-13T00:00:00'), ms('2026-12-14T00:00:00')])
+  })
+
+  it("draws it at midnight when a day's data starts later", () => {
+    const lines = midnightPlotLines(['2026-12-13T23:55:00', '2026-12-14T10:05:00'])
+    expect(lines.map((line) => line.value)).toEqual([ms('2026-12-14T00:00:00')])
   })
 })
 
