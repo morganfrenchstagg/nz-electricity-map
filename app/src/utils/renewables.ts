@@ -50,7 +50,7 @@ export function renewableShares(
   })
 }
 
-export const RENEWABLE_COLOUR = 'rgb(46, 157, 79)'
+const RENEWABLE_COLOUR = 'rgb(46, 157, 79)'
 const RENEWABLE = 'Renewable'
 
 // The change from an earlier share to the view's, in percentage points

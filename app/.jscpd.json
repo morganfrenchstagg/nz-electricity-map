@@ -1,0 +1,5 @@
+{
+  "path": ["src", "edge", "build", "../functions"],
+  "threshold": 1,
+  "reporters": ["console"]
+}

@@ -79,7 +79,7 @@ export function yearlyTable(stats: Stats, columns: Column[], from = 0, to = stat
   })
 }
 
-export const MONTH_NAMES = [
+const MONTH_NAMES = [
   'January',
   'February',
   'March',

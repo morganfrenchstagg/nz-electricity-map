@@ -29,7 +29,7 @@ const FIVE_YEAR_WEEKS_DAYS = 261 * WEEK_DAYS
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-export function isCustomCompare(compare: Compare): boolean {
+function isCustomCompare(compare: Compare): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(compare)
 }
 
@@ -106,7 +106,7 @@ function parts(date: string) {
 }
 
 // A day, e.g. "Thu 26 Nov", or "Fri 28 Nov 2025" outside this year
-export function dayLabel(date: string, weekday = true): string {
+function dayLabel(date: string, weekday = true): string {
   const { weekday: wd, day, month, year } = parts(date)
   const thisYear = String(year) === todayNZ().slice(0, 4)
   return `${weekday ? `${wd} ` : ''}${day} ${month}${thisYear ? '' : ` ${year}`}`

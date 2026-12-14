@@ -23,10 +23,10 @@ export type DateMode =
   | { kind: 'all'; aggregation: AllAggregation }
 
 // The 90d view's totals: one for each day (the default), or each week
-export type NinetyDayAggregation = 'daily' | 'weekly'
+type NinetyDayAggregation = 'daily' | 'weekly'
 
 // The 1y view's totals: one for each day, or each week (the default)
-export type YearAggregation = 'daily' | 'weekly'
+type YearAggregation = 'daily' | 'weekly'
 
 // The 5y view's totals: one for each week, or each month (the default)
 export type FiveYearAggregation = 'weekly' | 'monthly'
