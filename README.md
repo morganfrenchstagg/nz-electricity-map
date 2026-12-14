@@ -26,6 +26,8 @@ CI runs these on every PR, and again before deploying `main`:
 cd app
 npm run lint
 npm run format:check   # `npm run format` fixes it
+npm run cpd            # fails over 1% duplicated code (see app/.jscpd.json)
+npm run knip           # unused files, exports and dependencies (see app/knip.json)
 npm test
 npm run build          # type-checks too
 ```

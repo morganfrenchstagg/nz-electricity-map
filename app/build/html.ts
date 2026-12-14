@@ -6,7 +6,7 @@ import { ANALYSIS_PATH, capacityUnits, SITE_NAME, stationKind } from '../src/uti
 
 export const ORIGIN = 'https://electricitymap.frenchsta.gg'
 export const API_URL = 'https://api.electricitymap.frenchsta.gg/v1'
-export const MCP_URL = 'https://api.electricitymap.frenchsta.gg/mcp'
+const MCP_URL = 'https://api.electricitymap.frenchsta.gg/mcp'
 const API_DOCS_URL = 'https://api.electricitymap.frenchsta.gg/docs'
 const OPENAPI_URL = 'https://api.electricitymap.frenchsta.gg/openapi.json'
 export const CC_BY = 'https://creativecommons.org/licenses/by/4.0/'

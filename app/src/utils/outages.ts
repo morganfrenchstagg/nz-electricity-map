@@ -33,7 +33,7 @@ export function capacityLeftAfter(unit: UnitCapacity, lostMW: number): number {
 // the same outage block (Ōhau A has had four concurrent 66 MW OHA_5 records for
 // one 66 MW unit), so a block's records don't stack: the block is down by its
 // largest active record. Separate blocks do stack, up to `maxMW`.
-export function outageMWAt(records: OutageRecord[], atMs: number, maxMW = Infinity): number {
+function outageMWAt(records: OutageRecord[], atMs: number, maxMW = Infinity): number {
   const byBlock = new Map<string, number>()
   for (const r of records) {
     if (outageMs(r.timeStart) <= atMs && atMs < outageMs(r.timeEnd)) {

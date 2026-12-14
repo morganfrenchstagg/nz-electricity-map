@@ -138,7 +138,7 @@ function monthlyYearsBetween(from: string, to: string): string[] {
 export type Shift = { days: number } | { months: number }
 
 // A "YYYY-MM-DD" date `shift` earlier, or later with `sign` 1
-export function shiftDate(date: string, shift: Shift, sign: 1 | -1 = -1): string {
+function shiftDate(date: string, shift: Shift, sign: 1 | -1 = -1): string {
   const ms = Date.parse(`${date}T00:00:00Z`)
   if ('days' in shift) return isoDate(ms + sign * shift.days * DAY_MS)
   const d = new Date(ms)

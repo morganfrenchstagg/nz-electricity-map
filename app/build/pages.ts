@@ -86,7 +86,7 @@ import { todayHtmlPlaceholder, todayPlaceholder } from '../edge/today'
 // and opens the station (see useUrlState); the topic pages are pages of their
 // own (see topics.ts).
 
-export { esc, ORIGIN }
+export { esc }
 export type { Definitions, Page }
 
 const ACCENT = 'var(--color-accent)'

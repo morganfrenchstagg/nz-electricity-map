@@ -11,10 +11,7 @@ const MENU_BELOW_PX = 680
 
 // One of a panel's own header buttons: one that does something, or a link to
 // a page of the site's own outside the app, e.g. the Analysis section's
-export type PanelAction = { label: string } & (
-  | { onClick: () => void; href?: never }
-  | { href: string; onClick?: never }
-)
+type PanelAction = { label: string } & ({ onClick: () => void; href?: never } | { href: string; onClick?: never })
 
 // Whether the panel's header gathers its buttons into a menu, as it does on
 // mobile and on panels too narrow for them (see MENU_BELOW_PX)
