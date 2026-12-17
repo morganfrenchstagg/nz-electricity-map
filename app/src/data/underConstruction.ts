@@ -262,4 +262,18 @@ export const underConstruction: UnderConstructionNode[] = [
     },
     link: 'https://kiwisolar.co.nz/projects/waitoki',
   },
+  {
+    name: 'Carterton',
+    fuel: 'Solar',
+    operator: 'Harmony Energy',
+    status: 'Committed',
+    capacityMWp: 135,
+    yearlyGenerationGWh: 200,
+    openBy: '2028-12-31',
+    location: {
+      lat: -40.994,
+      long: 175.602,
+    },
+    link: 'https://www.linkedin.com/posts/harmony-energy-new-zealand_solarenergy-renewableenergy-newzealand-activity-7539166829043195904-kGsf',
+  },
 ]
