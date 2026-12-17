@@ -281,6 +281,7 @@ describe('tooltipTime', () => {
     expect(tooltipTime(Date.UTC(2025, 9, 15, 9, 25), null)).toBe('15 Oct 2025 09:25 AM')
     expect(tooltipTime(Date.UTC(2025, 9, 15), 'daily')).toBe('Wed 15 Oct 2025')
     expect(tooltipTime(Date.UTC(2025, 11, 29), 'weekly')).toBe('29 Dec 2025 –  4 Jan')
+    expect(tooltipTime(Date.UTC(2025, 9, 13), 'weekly')).toBe('13 Oct – 19 Oct 2025')
   })
 })
 

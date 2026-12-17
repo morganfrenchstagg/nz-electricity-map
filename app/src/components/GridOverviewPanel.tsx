@@ -66,7 +66,7 @@ import ChartDownloadButton from './ChartDownloadButton'
 import Panel, { PanelToolbar } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
-import { renewableChartOptions, renewableShares } from '../utils/renewables'
+import { pointsChange, renewableChartOptions, renewableShares } from '../utils/renewables'
 
 type Island = 'all' | 'NI' | 'SI'
 
@@ -294,6 +294,8 @@ function demandOf(
 
 const DEMAND = 'Demand'
 const DEMAND_COLOUR = 'var(--color-reference)'
+// The tooltip's capacity or change column, set apart from the generation
+const MUTED_CELL = 'color:var(--color-text-muted);padding-left:var(--space-lg)'
 
 // The island's demand as a line over the chart. It isn't hovered itself;
 // the tooltip gives its value at the time hovered.
@@ -593,6 +595,10 @@ export default function GridOverviewPanel({
             isAggregate,
           )
         : null
+    // The earlier period's renewable share, for the tooltip's change in it
+    const priorShares = priorFuels
+      ? renewableShares(priorFuels.data, priorFuels.fuelToIndices, priorFuels.solarValues)
+      : null
     // The earlier period's demand, for the tooltip's change in it
     const priorDemand =
       shownDemand && priorFuels
@@ -807,8 +813,8 @@ export default function GridOverviewPanel({
           // up from the fuel's total, as the proportion chart's points are shares
           // of the total, and a combined series' point is its fuels' added up.
           const r = rowByMs.get(x)
-          // The earlier period's row at the same time, whose values take the
-          // capacity column's place
+          // The earlier period's row at the same time, whose changes since take
+          // the capacity column's place
           const pr = aligned?.indexAt(x)
           const comparing = aligned !== null
           const beforeOf = (fuel: string) => {
@@ -836,8 +842,13 @@ export default function GridOverviewPanel({
           // too, so the island's exports read as the part of its generation sent away.
           const total = fuelPoints.reduce((sum, p) => sum + Math.max(p.y, 0), 0)
 
-          // A fuel's row: its generation, capacity and share of the total. A
-          // group's parts are indented, and not bold, to set its heading apart.
+          // The columns after the generation: capacity, live and not compared;
+          // the share of the total; then, compared, the change since the earlier period
+          const capacityShown = !comparing && !isAggregate
+          const changeCell = (text: string | null, style = '') =>
+            comparing ? `<td style="${style}${MUTED_CELL}">${text ?? '–'}</td>` : ''
+          // A fuel's row: its generation, capacity, share of the total and
+          // change. A group's parts are indented, and not bold, to set its heading apart.
           const row = (
             label: string,
             colour: string,
@@ -852,16 +863,13 @@ export default function GridOverviewPanel({
             const ratioOfTotal = total > 0 ? y / total : 0
             const percentageStr =
               ratioOfTotal !== 0 ? bold(`${(ratioOfTotal * 100).toFixed(1)}%`) : total > 0 ? '0%' : '–'
-            // Compared, the earlier period's value; otherwise capacity, but
-            // not for aggregate totals
-            const muted = 'color:var(--color-text-muted);padding-left:var(--space-lg)'
-            const capCell = comparing
-              ? `<td style="${muted}">${before !== null ? formatValue(before) : '–'}</td>`
-              : isAggregate
-                ? ''
-                : `<td style="${muted}">${cap > 0 ? formatMW(cap) : '–'}</td>`
+            const capCell = capacityShown ? `<td style="${MUTED_CELL}">${cap > 0 ? formatMW(cap) : '–'}</td>` : ''
             const labelStyle = indent ? ' style="padding-left:var(--space-lg)"' : ''
-            return `<tr><td${labelStyle}><span style="color:${colour}">●</span> ${label}</td><td> ${formatted}</td>${capCell}<td style="padding-left:var(--space-lg)">${percentageStr}</td></tr>`
+            return (
+              `<tr><td${labelStyle}><span style="color:${colour}">●</span> ${label}</td><td> ${formatted}</td>${capCell}` +
+              `<td style="padding-left:var(--space-lg)">${percentageStr}</td>` +
+              `${changeCell(before !== null ? changeText(y, before, formatValue) : null)}</tr>`
+            )
           }
 
           // Each group's points, in its parts' order, where two or more are in the tooltip (see TOOLTIP_GROUPS)
@@ -909,34 +917,56 @@ export default function GridOverviewPanel({
             prices?.ota != null ? `Ōtāhuhu price: <b>$${prices.ota.toFixed(2)}/MWh</b>` : null,
             prices?.ben != null ? `Benmore price: <b>$${prices.ben.toFixed(2)}/MWh</b>` : null,
           ].filter(Boolean)
-          const priceRow = priceParts.length > 0 ? `<br/><br/><span>${priceParts.join('<br/>')}</span>` : ''
-          const renewablePct = r === undefined ? null : shares[r].percent
-          const renewableRow =
-            renewablePct !== null ? `<br/><span>Renewable: <b>${Math.round(renewablePct)}%</b></span>` : ''
+          const priceRow = priceParts.length > 0 ? `<br/><span>${priceParts.join('<br/>')}</span>` : ''
+          // What's compared to, named once at the top, the changes since in its column
           const priorTime = pr === undefined ? null : tooltipTime(priorMs[pr], aggregatePeriod)
-          const capHeader = comparing
-            ? `<th style="padding-left:var(--space-lg)">${priorTime ?? prior?.period.label ?? ''}</th>`
-            : isAggregate
-              ? ''
-              : '<th style="padding-left:var(--space-lg)">Capacity</th>'
-          // The earlier period's total generation of the same fuels, and how it's changed since
+          const heading = comparing
+            ? `<b>${time}</b> <span style="color:var(--color-text-muted)">compared to ${priorTime ?? prior?.period.label ?? ''}</span>`
+            : ''
+          const header =
+            `<tr><th>${comparing ? '' : time}</th><th>Generation</th>` +
+            (capacityShown ? '<th style="padding-left:var(--space-lg)">Capacity</th>' : '') +
+            '<th style="padding-left:var(--space-lg)">% of total gen</th>' +
+            (comparing ? '<th style="padding-left:var(--space-lg)">Change</th>' : '') +
+            '</tr>'
+          // The total, the island's demand and its renewable share, below the
+          // fuels, each with its change since the earlier period
+          const summaryRow = (label: string, value: string, change: string | null, first = false) => {
+            const gap = first ? 'padding-top:var(--space-sm);' : ''
+            return (
+              `<tr><td style="${gap}">${label}</td><td style="${gap}"><b>${value}</b></td>` +
+              `${capacityShown ? '<td></td>' : ''}<td></td>${changeCell(change, gap)}</tr>`
+            )
+          }
           const totalBefore = pr === undefined ? null : priorGeneration[pr] / unit.size
-          const totalChange =
-            totalBefore !== null
-              ? ` <span style="color:var(--color-text-muted)">· ${changeText(total, totalBefore, formatValue)} on ${priorTime}</span>`
-              : ''
-          // The island's demand, and how it's changed since the earlier period
-          const demandNow = r === undefined || !shownDemand ? null : shownDemand[r]
-          const demandBefore = pr === undefined || !priorDemand ? null : priorDemand[pr]
-          const demandRow =
-            demandNow === null
+          const inUnit = (value: number | null | undefined) => (value == null ? null : value / unit.size)
+          const demandNow = inUnit(r === undefined ? null : shownDemand?.[r])
+          const demandBefore = inUnit(pr === undefined ? null : priorDemand?.[pr])
+          const renewableNow = r === undefined ? null : shares[r].percent
+          const renewableBefore = pr === undefined || !priorShares ? null : priorShares[pr].percent
+          const summary =
+            summaryRow(
+              'Total',
+              formatValue(total),
+              totalBefore === null ? null : changeText(total, totalBefore, formatValue),
+              true,
+            ) +
+            (demandNow === null
               ? ''
-              : `<br/>${DEMAND}: <b>${formatValue(demandNow / unit.size)}</b>` +
-                (demandBefore !== null
-                  ? ` <span style="color:var(--color-text-muted)">· ${changeText(demandNow / unit.size, demandBefore / unit.size, formatValue)} on ${priorTime}</span>`
-                  : '')
+              : summaryRow(
+                  DEMAND,
+                  formatValue(demandNow),
+                  demandBefore === null ? null : changeText(demandNow, demandBefore, formatValue),
+                )) +
+            (renewableNow === null
+              ? ''
+              : summaryRow(
+                  'Renewable',
+                  `${Math.round(renewableNow)}%`,
+                  renewableBefore === null ? null : pointsChange(renewableNow, renewableBefore, 0, '%'),
+                ))
           // Kept to one line a row, as the longer labels would otherwise wrap the table on a narrow panel
-          return `<table style="white-space:nowrap"><tr><th>${time}</th><th>Generation</th>${capHeader}<th>% of total gen</th></tr>${rows}</table><br/>Total: <b>${formatValue(total)}</b>${totalChange}${demandRow}${renewableRow}${priceRow}`
+          return `${heading}<table style="white-space:nowrap">${header}${rows}${summary}</table>${priceRow}`
         },
       },
       // Each in its place, which is the order they stack in. The fuels are

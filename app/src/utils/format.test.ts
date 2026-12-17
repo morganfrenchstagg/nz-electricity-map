@@ -32,6 +32,13 @@ describe('formatMW', () => {
     expect(formatMW(0.1234)).toBe('0.123 MW')
     expect(formatMW(-0.5)).toBe('-0.500 MW')
   })
+
+  it("is as precise as another value, where it's given one", () => {
+    expect(formatMW(48.58, 592.9)).toBe('48.6 MW')
+    expect(formatMW(27.68, 1504)).toBe('28 MW')
+    expect(formatMW(0.097, 0.097)).toBe('0.097 MW')
+    expect(formatMW(40, 592.9)).toBe('40 MW')
+  })
 })
 
 describe('formatMWh', () => {

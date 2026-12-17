@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type Highcharts from 'highcharts'
 import type { RecentData } from '../types'
-import { renewableChartOptions, renewableShares } from './renewables'
+import { pointsChange, renewableChartOptions, renewableShares } from './renewables'
 
 // Hydro, gas, a battery charging then discharging, and wind
 const data: RecentData = {
@@ -39,6 +39,18 @@ describe('renewableShares', () => {
     expect(shares[0]).toEqual({ renewable: 500, total: 600, percent: (500 / 600) * 100 })
     expect(shares[1]).toEqual({ renewable: 50, total: 50, percent: 100 })
     expect(shares[2].percent).toBe(60)
+  })
+})
+
+describe('pointsChange', () => {
+  it('gives the change in percentage points, to the places asked for', () => {
+    expect(pointsChange(98.2, 96.6)).toBe('+1.6 pts')
+    expect(pointsChange(96.6, 98.2, 0)).toBe('−2 pts')
+    expect(pointsChange(98.2, 96.6, 0, '%')).toBe('+2%')
+  })
+
+  it('is neither up nor down where it rounds to nothing', () => {
+    expect(pointsChange(98.2, 98.4, 0)).toBe('±0 pts')
   })
 })
 

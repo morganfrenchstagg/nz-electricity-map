@@ -1,6 +1,8 @@
 /**
  * Formats a value with fewer decimal places the larger it is, so small values
- * keep their precision without large ones getting noisy:
+ * keep their precision without large ones getting noisy. Given `like`, it's
+ * as precise as that value would be instead, e.g. a change beside the values
+ * it's between:
  * - 1000 and over: rounded to a whole number, with thousands separators
  * - whole numbers: as they are
  * - 100 and over: one decimal place
@@ -8,8 +10,8 @@
  * - under 5: three decimal places
  * Negative values follow the same rules by their size.
  */
-function formatWithUnit(value: number, unit: string): string {
-  const abs = Math.abs(value)
+function formatWithUnit(value: number, unit: string, like = value): string {
+  const abs = Math.abs(like)
 
   if (abs >= 1000) {
     return `${Math.round(value).toLocaleString('en-NZ')} ${unit}`
@@ -49,22 +51,22 @@ export function formatMonthYear(isoDate: string): string {
 /**
  * Format a MW value for display, at formatWithUnit's precision.
  */
-export function formatMW(value: number): string {
-  return formatWithUnit(value, 'MW')
+export function formatMW(value: number, like?: number): string {
+  return formatWithUnit(value, 'MW', like)
 }
 
 /**
  * Format a MWh value for display, at formatWithUnit's precision.
  */
-export function formatMWh(value: number): string {
-  return formatWithUnit(value, 'MWh')
+export function formatMWh(value: number, like?: number): string {
+  return formatWithUnit(value, 'MWh', like)
 }
 
 /**
  * Format a GWh value for display, at formatWithUnit's precision.
  */
-export function formatGWh(value: number): string {
-  return formatWithUnit(value, 'GWh')
+export function formatGWh(value: number, like?: number): string {
+  return formatWithUnit(value, 'GWh', like)
 }
 
 // A unit values are charted and shown in: its label, how many of the data's
@@ -72,7 +74,8 @@ export function formatGWh(value: number): string {
 export interface DisplayUnit {
   label: string
   size: number
-  format: (value: number) => string
+  // As precise as `like` would be, where given (see formatWithUnit)
+  format: (value: number, like?: number) => string
 }
 
 export const MW_UNIT: DisplayUnit = { label: 'MW', size: 1, format: formatMW }

@@ -513,6 +513,7 @@ export default function GeneratorPanel({
               })),
               formatValue,
               aggregatePeriod,
+              context.showName,
             )
         return `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/><table>${rows}</table>${earlier}`
       },
