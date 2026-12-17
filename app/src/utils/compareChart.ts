@@ -114,15 +114,13 @@ export function priorTotalLine(options: PriorLineOptions): Highcharts.SeriesLine
   return priorLine({ ...options, lineWidth: 2 })
 }
 
-// The change from an earlier value to the view's, e.g. "+12 MW (+5%)". Whole,
-// where the values are shown whole (from 1000, see utils/format), rather than
-// more precise than the values it's between.
-export function changeText(now: number, before: number, format: (value: number) => string): string {
-  const exact = now - before
-  const diff = Math.max(Math.abs(now), Math.abs(before)) >= 1000 ? Math.round(exact) : exact
+// The change from an earlier value to the view's, e.g. "+12 MW (+5%)", as
+// precise as the larger of the values it's between, rather than more so
+export function changeText(now: number, before: number, format: (value: number, like?: number) => string): string {
+  const diff = now - before
   const sign = diff === 0 ? '±' : diff < 0 ? '−' : '+'
   const pct = before !== 0 ? ` (${sign}${Math.abs(Math.round((diff / before) * 100))}%)` : ''
-  return `${sign}${format(Math.abs(diff))}${pct}`
+  return `${sign}${format(Math.abs(diff), Math.max(Math.abs(now), Math.abs(before)))}${pct}`
 }
 
 export interface PriorTooltipEntry {

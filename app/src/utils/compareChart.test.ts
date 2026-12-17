@@ -8,8 +8,10 @@ describe('changeText', () => {
     expect(changeText(1440, 1506.67, formatMWh)).toBe('−67 MWh (−4%)')
   })
 
-  it('keeps the change precise where the values are', () => {
+  it('keeps the change as precise as the values, and no more', () => {
     expect(changeText(66.67, 60, formatMWh)).toBe('+6.67 MWh (+11%)')
+    expect(changeText(592.9, 544.32, formatMWh)).toBe('+48.6 MWh (+9%)')
+    expect(changeText(0.097, 0, formatMWh)).toBe('+0.097 MWh')
   })
 
   it('is neither up nor down where nothing changed', () => {
