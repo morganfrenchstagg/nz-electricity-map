@@ -256,8 +256,13 @@ export function tooltipTime(ms: number, period: AggregatePeriod | null): string 
   switch (period) {
     case 'daily':
       return `${Highcharts.dateFormat('%a', ms)} ${day(ms).trim()}${soFar}`
-    case 'weekly':
-      return `${day(ms)} – ${day(ms + 6 * DAY_MS)}${soFar}`
+    case 'weekly': {
+      // The year once, at the end, for a week within an earlier year
+      const end = ms + 6 * DAY_MS
+      const start =
+        new Date(ms).getUTCFullYear() === new Date(end).getUTCFullYear() ? Highcharts.dateFormat('%e %b', ms) : day(ms)
+      return `${start} – ${day(end)}${soFar}`
+    }
     case 'monthly':
       return Highcharts.dateFormat('%B %Y', ms) + soFar
     case 'quarterly': {

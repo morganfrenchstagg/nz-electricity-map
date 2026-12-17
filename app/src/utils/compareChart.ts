@@ -66,6 +66,17 @@ interface PriorLineOptions {
   lineWidth?: number
 }
 
+// An earlier period's colour: its series' own hue, at least a step darker in
+// light mode and lighter in dark, so its dotted line stands apart from that
+// series' own fill as well as from the background, however light or dark the
+// fill. Lightened, it's paler too, so it shows against light fills like solar's.
+function priorColour(colour: string): string {
+  return (
+    `light-dark(oklch(from ${colour} min(l - 0.3, 0.5) c h), ` +
+    `oklch(from ${colour} max(l + 0.3, 0.85) calc(c * 0.5) h))`
+  )
+}
+
 // An earlier period's dotted line. A line from zero, whatever the chart's
 // series stack as, and drawn over them.
 export function priorLine({
@@ -79,16 +90,19 @@ export function priorLine({
     type: 'line',
     id: `prior-${name}`,
     name,
+    className: 'prior-line',
     // Unstacked outright: a chart updated in place can hand this line a
     // stacked series' place, and Highcharts keeps the options left out
     stacking: undefined,
     stack: undefined,
-    color: colour,
+    color: priorColour(colour),
     dashStyle: 'ShortDot',
     lineWidth,
     data: aggregate ? data : withGaps(data),
     marker: { enabled: aggregate, radius: 2.5, symbol: 'circle' },
     enableMouseTracking: false,
+    // Not faded while the view's own series are hovered, as the tooltip reads it out then
+    states: { inactive: { enabled: false } },
     showInLegend: false,
     zIndex: 6,
     animation: false,
@@ -100,10 +114,13 @@ export function priorTotalLine(options: PriorLineOptions): Highcharts.SeriesLine
   return priorLine({ ...options, lineWidth: 2 })
 }
 
-// The change from an earlier value to the view's, e.g. "+12 MW (+5%)"
+// The change from an earlier value to the view's, e.g. "+12 MW (+5%)". Whole,
+// where the values are shown whole (from 1000, see utils/format), rather than
+// more precise than the values it's between.
 export function changeText(now: number, before: number, format: (value: number) => string): string {
-  const diff = now - before
-  const sign = diff < 0 ? '−' : '+'
+  const exact = now - before
+  const diff = Math.max(Math.abs(now), Math.abs(before)) >= 1000 ? Math.round(exact) : exact
+  const sign = diff === 0 ? '±' : diff < 0 ? '−' : '+'
   const pct = before !== 0 ? ` (${sign}${Math.abs(Math.round((diff / before) * 100))}%)` : ''
   return `${sign}${format(Math.abs(diff))}${pct}`
 }
@@ -116,20 +133,24 @@ export interface PriorTooltipEntry {
   now: number | null
 }
 
-// The earlier period's part of a tooltip: its time, then each entry's earlier
-// value and how the view's has changed from it
+// The earlier period's part of a tooltip: what it's compared to, then each
+// entry's earlier value and how the view's has changed from it. Unnamed, like
+// the view's own rows, where those are a single series left unnamed
+// (`showName`) and it has just the one entry too.
 export function priorTooltip(
   priorMs: number | undefined,
   entries: PriorTooltipEntry[],
   format: (value: number) => string,
   period: AggregatePeriod | null,
+  showName = true,
 ): string {
   const rows = entries.filter((e) => e.before !== null)
   if (priorMs === undefined || rows.length === 0) return ''
+  const named = showName || rows.length > 1
   const row = ({ name, colour, before, now }: PriorTooltipEntry) =>
-    `<tr><td><span style="color:${colour}">┅</span> ${name}</td><td><b>${format(before!)}</b></td>` +
+    `<tr><td><span style="color:${priorColour(colour)}">┅</span> ${named ? name : ''}</td><td><b>${format(before!)}</b></td>` +
     `<td style="color:var(--color-text-muted);padding-left:var(--space-md)">${now !== null ? changeText(now, before!, format) : ''}</td></tr>`
-  return `<table style="margin-top:var(--space-sm)"><tr><td colspan="3" class="eyebrow">${tooltipTime(priorMs, period)}</td></tr>${rows.map(row).join('')}</table>`
+  return `<table style="margin-top:var(--space-sm)"><tr><td colspan="3" class="eyebrow">Compared to ${tooltipTime(priorMs, period)}</td></tr>${rows.map(row).join('')}</table>`
 }
 
 // The end of a chart's description for screen readers, when it's compared

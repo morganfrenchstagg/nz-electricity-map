@@ -53,10 +53,14 @@ export function renewableShares(
 const RENEWABLE_COLOUR = 'rgb(46, 157, 79)'
 const RENEWABLE = 'Renewable'
 
-// The change from an earlier share to the view's, in percentage points
-function pointsChange(now: number, before: number): string {
+// The change from an earlier share to the view's, in percentage points to
+// `digits` decimal places, e.g. "+1.6 pts", or with `unit` "%" "+2%": ±0 where
+// it rounds to nothing
+export function pointsChange(now: number, before: number, digits = 1, unit = ' pts'): string {
   const diff = now - before
-  return `${diff < 0 ? '−' : '+'}${Math.abs(diff).toFixed(1)} pts`
+  const size = Math.abs(diff).toFixed(digits)
+  const sign = Number(size) === 0 ? '±' : diff < 0 ? '−' : '+'
+  return `${sign}${size}${unit}`
 }
 
 interface RenewableChartInput {
