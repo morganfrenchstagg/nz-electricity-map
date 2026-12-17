@@ -50,6 +50,18 @@ export function renewableShares(
   })
 }
 
+// A renewable share, e.g. "87%", to a decimal place from 99%, "99.6%", where
+// a whole number would read as all renewable. To `digits` decimal places
+// otherwise, and never shown as 100% while anything else is generated, nor as
+// 0% while any renewable is.
+export function formatRenewablePercent(percent: number, digits = 0): string {
+  const places = percent >= 99 && percent < 100 ? Math.max(digits, 1) : digits
+  const step = 10 ** -places
+  const rounded = Number(percent.toFixed(places))
+  const shown = rounded >= 100 && percent < 100 ? 100 - step : rounded <= 0 && percent > 0 ? step : rounded
+  return `${shown.toFixed(places)}%`
+}
+
 const RENEWABLE_COLOUR = 'rgb(46, 157, 79)'
 const RENEWABLE = 'Renewable'
 
@@ -157,10 +169,10 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
         const earlier =
           p === undefined || before === null
             ? ''
-            : `<br/><span style="${muted}">${tooltipTime(prior!.ms[p], aggregatePeriod)}: <b>${PERCENT_UNIT.format(before)}</b> · ${pointsChange(share.percent, before)}</span>`
+            : `<br/><span style="${muted}">${tooltipTime(prior!.ms[p], aggregatePeriod)}: <b>${formatRenewablePercent(before, 1)}</b> · ${pointsChange(share.percent, before)}</span>`
         return (
           `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/>` +
-          `<span style="color:${RENEWABLE_COLOUR}">●</span> ${RENEWABLE}: <b>${PERCENT_UNIT.format(share.percent)}</b>` +
+          `<span style="color:${RENEWABLE_COLOUR}">●</span> ${RENEWABLE}: <b>${formatRenewablePercent(share.percent, 1)}</b>` +
           earlier
         )
       },

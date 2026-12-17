@@ -66,7 +66,7 @@ import ChartDownloadButton from './ChartDownloadButton'
 import Panel, { PanelToolbar } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
-import { pointsChange, renewableChartOptions, renewableShares } from '../utils/renewables'
+import { formatRenewablePercent, pointsChange, renewableChartOptions, renewableShares } from '../utils/renewables'
 
 type Island = 'all' | 'NI' | 'SI'
 
@@ -962,7 +962,7 @@ export default function GridOverviewPanel({
               ? ''
               : summaryRow(
                   'Renewable',
-                  `${Math.round(renewableNow)}%`,
+                  formatRenewablePercent(renewableNow),
                   renewableBefore === null ? null : pointsChange(renewableNow, renewableBefore, 0, '%'),
                 ))
           // Kept to one line a row, as the longer labels would otherwise wrap the table on a narrow panel
