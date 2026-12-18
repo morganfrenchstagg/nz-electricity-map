@@ -6,6 +6,8 @@ import Highcharts from 'highcharts'
 import 'highcharts/modules/accessibility'
 import './index.css'
 import App from './App.tsx'
+import FlowsPage from './components/FlowsPage'
+import { FLOWS_PATH } from './utils/stationPaths'
 import { initTheme } from './theme'
 
 initTheme()
@@ -63,7 +65,5 @@ Highcharts.addEvent(Highcharts.Series, 'afterRender', function (this: Highcharts
 })
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{window.location.pathname.replace(/\/+$/, '') === FLOWS_PATH ? <FlowsPage /> : <App />}</StrictMode>,
 )

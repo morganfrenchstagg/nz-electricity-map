@@ -140,10 +140,11 @@ describe('buildPages', () => {
   const pages = buildPages(defs, [])
   const page = (path: string) => pages.find((p) => p.path === path)!
 
-  it("writes the home, HVDC, pipeline, topic and every station page, and each generator's history", () => {
+  it("writes the home, HVDC, power flow, pipeline, topic and every station page, and each generator's history", () => {
     expect(pages.map((p) => p.path)).toEqual([
       '/',
       '/hvdc',
+      '/flows',
       '/pipeline',
       '/analysis',
       '/analysis/fuel/gas',
@@ -472,7 +473,7 @@ describe('files', () => {
     const xml = sitemap(buildPages(defs, []))
     expect(xml).toContain('<loc>https://electricitymap.frenchsta.gg/generator/huntly</loc>')
     expect(xml).toContain('<loc>https://electricitymap.frenchsta.gg/generator/huntly/historic</loc>')
-    expect(xml.match(/<url>/g)).toHaveLength(14)
+    expect(xml.match(/<url>/g)).toHaveLength(15)
   })
 
   it('escapes text for HTML', () => {

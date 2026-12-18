@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/", "/index.md", "/hvdc", "/pipeline", "/analysis", "/analysis/*", "/generator/*", "/substation/*"],
+  "include": ["/", "/index.md", "/hvdc", "/flows", "/pipeline", "/analysis", "/analysis/*", "/generator/*", "/substation/*"],
   "exclude": []
 }

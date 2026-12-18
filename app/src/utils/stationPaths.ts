@@ -14,6 +14,9 @@ export const HVDC_PATH = '/hvdc'
 // renewable share, each under this one (see build/topics.ts)
 export const ANALYSIS_PATH = '/analysis'
 export const HVDC_TITLE = `HVDC Inter-Island Link – Live Flows | ${SITE_NAME}`
+// The map of the transmission lines' estimated power flow, on its own without the panels (see FlowsPage)
+export const FLOWS_PATH = '/flows'
+export const FLOWS_TITLE = `NZ Transmission Power Flow – Live Estimate | ${SITE_NAME}`
 export const PIPELINE_TITLE = `NZ Generation Pipeline – New Power Stations Being Built | ${SITE_NAME}`
 
 // Lowercase ASCII words joined by hyphens, macrons dropped: Ngā Awa Pūrua → nga-awa-purua

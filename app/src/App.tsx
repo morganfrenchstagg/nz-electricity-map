@@ -55,8 +55,6 @@ export default function App() {
     setChartSettings,
     expanded,
     setExpanded,
-    showFlows,
-    setShowFlows,
     pipelineOpen,
     setPipelineOpen,
   } = useUrlState(generators, substations)
@@ -228,8 +226,6 @@ export default function App() {
             initialView={initialView}
             recentData={recentData}
             dateMode={dateMode}
-            showFlows={showFlows}
-            onShowFlowsChange={setShowFlows}
             isMobile={isMobile}
           />
         </Suspense>

@@ -30,6 +30,7 @@ import type { OutageData } from '../api'
 import type { InitialView } from '../utils/mapView'
 import type { Generator, GeneratorNode, Substation, SubstationNode, SelectedNode, RecentData } from '../types'
 import { substationsOf } from '../utils/substations'
+import { FLOWS_PATH } from '../utils/stationPaths'
 
 // maplibre's worker is a separate file. Vite bundles it (?worker&url) and maplibre is
 // told where it ended up, as it can't find it beside its own module once bundled.
@@ -101,7 +102,7 @@ const HVDC_CHEVRONS_SVG = `<svg width="44" height="20" viewBox="0 0 44 20" fill=
   })
   .join('')}</svg>`
 
-// The lines' estimated flows (see lineFlows), shown by the Power flow toggle: each
+// The lines' estimated flows (see lineFlows), shown on the power flow page: each
 // section of a line thicker the more it carries, a chevron partway along it the
 // way it's flowing, as the HVDC's, and its estimate when hovered. The HVDC's lines
 // are as thick as the others' for its flow.
@@ -199,9 +200,9 @@ interface Props {
   recentData: RecentData | null
   // The generators in service during it are on the map, with its outages (see useOutages)
   dateMode: DateMode
-  // Whether the lines' estimated flows are shown, by the Power flow toggle or a link's ?flows=true
-  showFlows: boolean
-  onShowFlowsChange: (show: boolean) => void
+  // Whether the lines' estimated flows are shown, as they are on the power flow
+  // page (see FlowsPage). Its toggle links between that page and the home page.
+  showFlows?: boolean
   isMobile?: boolean
 }
 
@@ -217,8 +218,7 @@ export default function Map({
   initialView,
   recentData,
   dateMode,
-  showFlows,
-  onShowFlowsChange,
+  showFlows = false,
   isMobile = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -226,10 +226,6 @@ export default function Map({
   // Whether the map has zoomed in on openedGenerator
   const zoomedInRef = useRef(false)
   const [showAerial, setShowAerial] = useState(false)
-  // The network's pieced together once the flows are first shown (see gridNetwork),
-  // and kept for when they're shown again
-  const [flowsUsed, setFlowsUsed] = useState(showFlows)
-  if (showFlows && !flowsUsed) setFlowsUsed(true)
   const [lines, setLines] = useState<GeoJSON.FeatureCollection | null>(null)
   const { generators, substations } = useDefinitions()
   const generatorsRef = useRef<Generator[]>(generators)
@@ -297,8 +293,8 @@ export default function Map({
       .catch(() => {})
   }, [])
   const network = useMemo(
-    () => (flowsUsed && lines && substations.length > 0 ? buildGridNetwork(lines, substations) : null),
-    [flowsUsed, lines, substations],
+    () => (showFlows && lines && substations.length > 0 ? buildGridNetwork(lines, substations) : null),
+    [showFlows, lines, substations],
   )
   // At the newest of the data's intervals, as the popups show
   const flows = useMemo(
@@ -911,13 +907,17 @@ export default function Map({
           ))}
         </div>
         <div className="toggle-group toggle-group--map">
-          <button
-            onClick={() => onShowFlowsChange(!showFlows)}
-            aria-pressed={showFlows}
-            title="The estimated flow along each transmission line, from each substation's generation and load"
+          <a
+            href={showFlows ? '/' : FLOWS_PATH}
+            aria-current={showFlows ? 'page' : undefined}
+            title={
+              showFlows
+                ? 'Back to the map of generation'
+                : "The estimated flow along each transmission line, from each substation's generation and load"
+            }
           >
             Power flow
-          </button>
+          </a>
         </div>
       </div>
     </div>

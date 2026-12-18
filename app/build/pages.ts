@@ -9,6 +9,8 @@ import {
   generatorHistoricTitle,
   generatorPath,
   generatorTitle,
+  FLOWS_PATH,
+  FLOWS_TITLE,
   HOME_TITLE,
   HVDC_PATH,
   HVDC_TITLE,
@@ -600,6 +602,27 @@ ${hvdcStats(ctx)}
   }
 }
 
+function flowsPage(): Page {
+  const heading = 'Transmission Power Flow'
+  const description =
+    "An estimate of the power flowing along each of New Zealand's transmission lines right now, from each substation's generation and load."
+  const crumbs = breadcrumbs([
+    { name: SITE_NAME, path: '/' },
+    { name: heading, path: FLOWS_PATH },
+  ])
+  const body = `${crumbs.html}
+<h1>${heading}</h1>
+<p>${esc(description)}</p>
+<p>Nothing publishes the lines' flows, so they're estimated with a DC power flow across each island: each substation puts in its generation less its load, and power divides between the paths by their reactance. The <a href="${HVDC_PATH}">HVDC Inter-Island link</a> takes its flow out at Benmore and puts it in at Haywards. It's only a rough guide.</p>`
+  return {
+    path: FLOWS_PATH,
+    title: FLOWS_TITLE,
+    description,
+    body,
+    jsonLd: graph(webPage(FLOWS_PATH, heading, description, { breadcrumb: crumbs.jsonLd })),
+  }
+}
+
 function projectCapacity(n: UnderConstructionNode): number {
   return n.capacityMW ?? n.capacityMWp ?? 0
 }
@@ -744,6 +767,7 @@ export function buildPages(
   return [
     homePage(ctx),
     hvdcPage(ctx),
+    flowsPage(),
     pipelinePage(projects),
     ...topicPages(ctx),
     ...defs.generators.flatMap((g) => [generatorPage(g, ctx, figures), generatorHistoricPage(g, ctx, figures)]),
