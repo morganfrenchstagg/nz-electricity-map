@@ -26,7 +26,7 @@ function apply(theme: Theme) {
   listeners.forEach((listener) => listener())
 }
 
-export function currentTheme(): Theme {
+function currentTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 }
 

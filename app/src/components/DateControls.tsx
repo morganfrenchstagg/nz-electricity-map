@@ -22,6 +22,8 @@ interface Props {
   priorError?: boolean
   // Nothing to chart, so the chart area shows the error instead
   empty: boolean
+  // All charts the national totals from 1974, by quarter or year (see useNationalGeneration)
+  national?: boolean
 }
 
 // The period toggle with its date range picker's calendar button (and the 90d,
@@ -38,6 +40,7 @@ export default function DateControls({
   error,
   priorError = false,
   empty,
+  national = false,
 }: Props) {
   const {
     pickerRange,
@@ -76,10 +79,16 @@ export default function DateControls({
         customDates={customDates}
         onCustom={handleCustomClick}
         calendar={rangePicker}
+        national={national}
       />
       {compact && showDateInputs && <div className="toggle-group">{rangePicker}</div>}
       {isAggregateMode(dateMode) && !customDates && (
-        <AggregationToggle dateMode={dateMode} onSelect={handleAggregationClick} compact={compact} />
+        <AggregationToggle
+          dateMode={dateMode}
+          onSelect={handleAggregationClick}
+          compact={compact}
+          national={national}
+        />
       )}
       <CompareMenu dateMode={dateMode} compare={compare} onCompareChange={onCompareChange} compact={compact} />
       {/* Left out of the compact toolbar, where it would take a line of its own */}

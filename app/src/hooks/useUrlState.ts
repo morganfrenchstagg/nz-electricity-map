@@ -31,7 +31,8 @@ export type ViewMode = 'generation' | 'offers'
 //                   year, or the "YYYY-MM-DD" day it starts (see utils/compare)
 //   ?view=offers    the generator panel's Offers view, with
 //   ?tp=            its trading period
-//   ?fuels=         the grid overview's fuels, when not all of them
+//   ?fuels=         the grid overview's fuels, when not its default ones (all
+//                   but Other)
 //   ?chart=line     the charts' lines in place of stacks, and any other chart
 //                   setting that isn't its default under its own param (see chartSettings)
 //   ?expanded=true  the panel is expanded

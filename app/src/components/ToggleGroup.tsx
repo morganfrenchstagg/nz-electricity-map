@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { AggregateMode, AllAggregation, DateMode, FiveYearAggregation } from '../hooks/useDispatchData'
+import { NATIONAL_FIRST_YEAR } from '../hooks/useAggregates'
+import type { NationalAggregation } from '../hooks/useAggregates'
 
 interface ToggleOption {
   key: string
@@ -74,6 +76,8 @@ interface PeriodToggleProps {
   onCustom: () => void
   // DateRangePicker's button, after All
   calendar: ReactNode
+  // All charts the national totals from 1974 (see useNationalGeneration)
+  national?: boolean
 }
 
 // The Today | 7d | 90d | 1y | 5y | All toggle shared by the node panels and GridOverviewPanel.
@@ -84,12 +88,13 @@ export function PeriodToggle({
   customDates,
   onCustom,
   calendar,
+  national = false,
 }: PeriodToggleProps) {
   const options: ToggleOption[] = PERIODS.map((p) => ({
     key: p.kind,
     label: p.label,
     menuLabel: p.menuLabel,
-    title: p.title,
+    title: national && p.kind === 'all' ? `Everything since ${NATIONAL_FIRST_YEAR}` : p.title,
     active: !customDates && dateMode.kind === p.kind,
     onClick: () => onSelect(p.kind),
   }))
@@ -120,6 +125,11 @@ const ALL_AGGREGATIONS: Aggregation<AllAggregation>[] = [
   { kind: 'annual', label: 'Yearly', title: 'Every year since 1998' },
 ]
 
+const NATIONAL_ALL_AGGREGATIONS: Aggregation<NationalAggregation>[] = [
+  { kind: 'quarterly', label: 'Quarterly', title: `Every calendar quarter since ${NATIONAL_FIRST_YEAR}` },
+  { kind: 'annual', label: 'Yearly', title: `Every year since ${NATIONAL_FIRST_YEAR}` },
+]
+
 // A view's choice of totals as toggle options
 function aggregationOptions<A extends string>(
   aggregations: Aggregation<A>[],
@@ -135,7 +145,11 @@ function aggregationOptions<A extends string>(
   }))
 }
 
-function viewAggregationOptions(dateMode: AggregateMode, onSelect: (dateMode: AggregateMode) => void): ToggleOption[] {
+function viewAggregationOptions(
+  dateMode: AggregateMode,
+  onSelect: (dateMode: AggregateMode) => void,
+  national: boolean,
+): ToggleOption[] {
   switch (dateMode.kind) {
     case 'last90':
       return aggregationOptions(DAILY_WEEKLY, dateMode.aggregation, (aggregation) =>
@@ -150,8 +164,10 @@ function viewAggregationOptions(dateMode: AggregateMode, onSelect: (dateMode: Ag
         onSelect({ kind: '5y', aggregation }),
       )
     case 'all':
-      return aggregationOptions(ALL_AGGREGATIONS, dateMode.aggregation, (aggregation) =>
-        onSelect({ kind: 'all', aggregation }),
+      return aggregationOptions<AllAggregation>(
+        national ? NATIONAL_ALL_AGGREGATIONS : ALL_AGGREGATIONS,
+        dateMode.aggregation,
+        (aggregation) => onSelect({ kind: 'all', aggregation }),
       )
   }
 }
@@ -160,10 +176,15 @@ interface AggregationToggleProps {
   dateMode: AggregateMode
   onSelect: (dateMode: AggregateMode) => void
   compact?: boolean
+  // All charts the national totals, which have no Monthly (see useNationalGeneration)
+  national?: boolean
 }
 
 // The toggle beside PeriodToggle for the totals of the view picked: 90d's and
 // 1y's Daily | Weekly, 5y's Weekly | Monthly or All's Monthly | Quarterly | Yearly
-export function AggregationToggle({ dateMode, onSelect, compact = false }: AggregationToggleProps) {
-  return <ToggleGroup compact={compact} ariaLabel="Totals" options={viewAggregationOptions(dateMode, onSelect)} />
+// (Quarterly | Yearly for the national totals)
+export function AggregationToggle({ dateMode, onSelect, compact = false, national = false }: AggregationToggleProps) {
+  return (
+    <ToggleGroup compact={compact} ariaLabel="Totals" options={viewAggregationOptions(dateMode, onSelect, national)} />
+  )
 }

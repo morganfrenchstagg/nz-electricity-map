@@ -17,6 +17,10 @@ const FUELS = [
   { code: 'DIE', label: 'Diesel', colour: 'rgb(135, 72, 0)', fuelNames: ['Diesel'], renewable: false },
   { code: 'FOSSIL', label: 'Fossil fuels', colour: 'rgb(176, 120, 64)', fuelNames: [], renewable: false },
   { code: 'BIO', label: 'Biomass', colour: '#6a3d9a', fuelNames: ['Biomass'], renewable: true },
+  // Only in the national quarterly totals: MBIE's biogas, wood and waste heat
+  // before October 1997, which no unit in the dispatch data generates. It's
+  // mostly wood, so it's counted as renewable, as MBIE counts bioenergy.
+  { code: 'OTH', label: 'Other', colour: '#9e9ac8', fuelNames: ['Other'], renewable: true },
   {
     code: 'BESS',
     label: 'Battery (discharging)',
@@ -69,9 +73,9 @@ export function fuelFamilies(fuels: string[]): { label: string; colour: string }
 }
 
 // Derived lookups — all keyed by fuel code
-export const FUEL_CODE_COLOURS: Record<string, string> = Object.fromEntries(FUELS.map((f) => [f.code, f.colour]))
+const FUEL_CODE_COLOURS: Record<string, string> = Object.fromEntries(FUELS.map((f) => [f.code, f.colour]))
 
-export const FUEL_CODE_LABELS: Record<string, string> = Object.fromEntries(FUELS.map((f) => [f.code, f.label]))
+const FUEL_CODE_LABELS: Record<string, string> = Object.fromEntries(FUELS.map((f) => [f.code, f.label]))
 
 export const RENEWABLE_FUEL_CODES: ReadonlySet<string> = new Set(FUELS.filter((f) => f.renewable).map((f) => f.code))
 
@@ -88,6 +92,7 @@ export const FUEL_CODE_ORDER = [
   'GAS',
   'CLG',
   'BIO',
+  'OTH',
   'GEO',
   'BESS-C',
   'HVDC-OUT',
@@ -102,9 +107,19 @@ export const FUEL_NAME_SORT_INDEX: Record<string, number> = Object.fromEntries(
 )
 
 // Keyed by unit.fuel name — used by the generator adapter and MapLibre expression
-export const FUEL_COLOURS: Record<string, string> = Object.fromEntries(
+const FUEL_COLOURS: Record<string, string> = Object.fromEntries(
   FUELS.flatMap((f) => f.fuelNames.map((name) => [name, f.colour])),
 )
+
+const FUEL_NAME_CODES: Record<string, string> = Object.fromEntries(
+  FUELS.flatMap((f) => f.fuelNames.map((name) => [name, f.code])),
+)
+
+// The fuel code of a unit.fuel name, as the API names fuels. A name it doesn't
+// know (e.g. the API's Unknown) is Other.
+export function fuelCodeOf(fuel: string): string {
+  return FUEL_NAME_CODES[fuel] ?? 'OTH'
+}
 
 export function fuelColour(fuel: string): string {
   return FUEL_COLOURS[fuel] ?? DEFAULT_COLOUR
@@ -131,14 +146,14 @@ function matchExpression(
 
 export const MAPLIBRE_COLOUR_EXPRESSION = matchExpression(['get', 'fuel'], Object.entries(FUEL_COLOURS), DEFAULT_COLOUR)
 
-export const VOLTAGE_COLOURS: Record<number, string> = {
+const VOLTAGE_COLOURS: Record<number, string> = {
   220: '#c0392b',
   110: '#8e44ad',
   66: '#2471a3',
   33: '#27ae60',
   11: '#d68910',
 }
-export const VOLTAGE_COLOUR_DEFAULT = '#7f8c8d'
+const VOLTAGE_COLOUR_DEFAULT = '#7f8c8d'
 
 export function voltageColour(kv: number): string {
   return VOLTAGE_COLOURS[kv] ?? VOLTAGE_COLOUR_DEFAULT
@@ -153,14 +168,14 @@ export const MAPLIBRE_VOLTAGE_COLOUR_EXPRESSION = matchExpression(
 // Pill colours for an under-construction project's status, shared by the map
 // popups and the pipeline table. The hue tracks how far along the build is.
 // CSS light-dark() pairs, for the light and dark modes (see index.css).
-export const STATUS_COLOURS: Record<string, { bg: string; text: string }> = {
+const STATUS_COLOURS: Record<string, { bg: string; text: string }> = {
   Commissioning: { bg: 'light-dark(#dcfce7, #14361f)', text: 'light-dark(#15803d, #86efac)' },
   'Pre-Commissioning': { bg: 'light-dark(#d1fae5, #10342a)', text: 'light-dark(#059669, #6ee7b7)' },
   'Under Construction': { bg: 'light-dark(#ffedd5, #3d2410)', text: 'light-dark(#c2410c, #fdba74)' },
   'Early Works': { bg: 'light-dark(#f3f4f6, #2e2f33)', text: 'light-dark(#374151, #d1d5db)' },
   Committed: { bg: 'light-dark(#dbeafe, #172a4a)', text: 'light-dark(#1d4ed8, #93c5fd)' },
 }
-export const STATUS_COLOUR_DEFAULT = STATUS_COLOURS['Early Works']
+const STATUS_COLOUR_DEFAULT = STATUS_COLOURS['Early Works']
 
 export function statusColour(status: string): { bg: string; text: string } {
   return STATUS_COLOURS[status] ?? STATUS_COLOUR_DEFAULT

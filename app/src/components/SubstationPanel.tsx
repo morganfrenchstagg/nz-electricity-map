@@ -498,6 +498,7 @@ export default function SubstationPanel({
           })),
           formatValue,
           aggregatePeriod,
+          context.showName,
         )
         return `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/><table>${rows}</table>${earlier}`
       },

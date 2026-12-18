@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fuelCodeColour, fuelCodeLabel, fuelColour, fuelFamilies, RENEWABLE_FUEL_CODES } from './colours'
+import { fuelCodeColour, fuelCodeLabel, fuelCodeOf, fuelColour, fuelFamilies, RENEWABLE_FUEL_CODES } from './colours'
 
 describe('biomass', () => {
   it('is labelled and coloured by its code and its fuel name alike', () => {
@@ -19,7 +19,19 @@ describe('biomass', () => {
 })
 
 describe('RENEWABLE_FUEL_CODES', () => {
-  it('counts biomass, distributed solar and battery discharge, not thermal fuels or charging', () => {
-    expect([...RENEWABLE_FUEL_CODES].sort()).toEqual(['BESS', 'BIO', 'GEO', 'HYD', 'SOL', 'SOL-D', 'WIN'])
+  it("counts biomass, MBIE's other (mostly wood), distributed solar and battery discharge, not thermal fuels or charging", () => {
+    expect([...RENEWABLE_FUEL_CODES].sort()).toEqual(['BESS', 'BIO', 'GEO', 'HYD', 'OTH', 'SOL', 'SOL-D', 'WIN'])
+  })
+})
+
+describe('fuelCodeOf', () => {
+  it("gives a fuel name's code, and Other for one it doesn't know", () => {
+    expect(['Hydro', 'Coal/Gas', 'Battery', 'Other', 'Unknown'].map(fuelCodeOf)).toEqual([
+      'HYD',
+      'CLG',
+      'BESS',
+      'OTH',
+      'OTH',
+    ])
   })
 })

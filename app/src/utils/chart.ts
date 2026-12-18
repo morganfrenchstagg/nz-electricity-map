@@ -190,17 +190,20 @@ export const DATETIME_LABEL_FORMATS = {
   minute: '%l:%M%P',
 } as Highcharts.AxisDateTimeLabelFormatsOptions
 
-// A line, labelled with the date, at each midnight in a run of dispatch timestamps
+// A line, labelled with the date, at each midnight in a run of dispatch
+// timestamps. At midnight itself, not the day's first timestamp, which is
+// later when the start of the day's data is missing.
 export function midnightPlotLines(times: string[]): Highcharts.XAxisPlotLinesOptions[] {
   return times
     .filter((time, i) => i > 0 && time.slice(0, 10) !== times[i - 1].slice(0, 10))
-    .map((time) => ({
-      value: nzLocalMs(time),
+    .map((time) => nzLocalMs(`${time.slice(0, 10)}T00:00:00`))
+    .map((midnight) => ({
+      value: midnight,
       color: 'var(--color-chart-rule)',
       width: 1,
       dashStyle: 'Solid',
       label: {
-        text: Highcharts.dateFormat('%e %b', nzLocalMs(time)),
+        text: Highcharts.dateFormat('%e %b', midnight),
         style: { color: 'var(--color-text-muted)', fontSize: 'var(--font-size-2xs)' },
         y: 14,
       },
@@ -253,8 +256,13 @@ export function tooltipTime(ms: number, period: AggregatePeriod | null): string 
   switch (period) {
     case 'daily':
       return `${Highcharts.dateFormat('%a', ms)} ${day(ms).trim()}${soFar}`
-    case 'weekly':
-      return `${day(ms)} – ${day(ms + 6 * DAY_MS)}${soFar}`
+    case 'weekly': {
+      // The year once, at the end, for a week within an earlier year
+      const end = ms + 6 * DAY_MS
+      const start =
+        new Date(ms).getUTCFullYear() === new Date(end).getUTCFullYear() ? Highcharts.dateFormat('%e %b', ms) : day(ms)
+      return `${start} – ${day(end)}${soFar}`
+    }
     case 'monthly':
       return Highcharts.dateFormat('%B %Y', ms) + soFar
     case 'quarterly': {

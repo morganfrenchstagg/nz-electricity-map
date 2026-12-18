@@ -6,8 +6,13 @@ import { useDefinitions } from '../hooks/useDefinitions'
 import { useOutages } from '../hooks/useOutages'
 import { isLiveMode, isPastMode, periodOf } from '../hooks/useDispatchData'
 import type { DateMode } from '../hooks/useDispatchData'
-import { generatorsToGeoJson, substationsToGeoJson, underConstructionToGeoJson } from '../utils/geo'
-import type { UnderConstructionUnit } from '../utils/geo'
+import {
+  generatorAreasToGeoJson,
+  generatorsToGeoJson,
+  substationsToGeoJson,
+  underConstructionToGeoJson,
+} from '../utils/geo'
+import type { GeneratorAreas, UnderConstructionUnit } from '../utils/geo'
 import { underConstruction } from '../data/underConstruction'
 import { MAPLIBRE_COLOUR_EXPRESSION, MAPLIBRE_VOLTAGE_COLOUR_EXPRESSION } from '../utils/colours'
 import { unitsByNode } from '../utils/generators'
@@ -54,10 +59,24 @@ const LINE_HOVER_LAYERS = [...HVDC_HOVER_LAYERS, LINE_FLOW_HOVER_LAYER]
 // How wide they are (px): for a mouse, and on mobile for a finger
 const LINE_HOVER_WIDTH = { mouse: 10, touch: 20 }
 
-// Hoverable layers in priority order: generators > under-construction > substations > HVDC > lines.
-// This prevents a nearby substation from stealing the popup when the cursor is over a generator,
-// and the lines from stealing it from the stations along them.
-const HOVER_LAYERS = ['generators-layer', 'under-construction-layer', 'substations-layer', ...LINE_HOVER_LAYERS]
+// The ground the generators cover (see generatorAreasToGeoJson). They show once they're big
+// enough to make out, and hovering or clicking anywhere on one is as on its generator.
+const GENERATOR_AREAS_LAYER = 'generator-areas-layer'
+const GENERATOR_AREAS_MIN_ZOOM = 8
+const GENERATOR_LAYERS = ['generators-layer', GENERATOR_AREAS_LAYER]
+
+// Hoverable layers in priority order: generators > under-construction > substations >
+// generators' areas > HVDC > lines. This prevents a nearby substation from stealing the
+// popup when the cursor is over a generator, the area of a generator from stealing it from
+// the stations inside it, and the HVDC and the lines from stealing it from the stations
+// along them.
+const HOVER_LAYERS = [
+  'generators-layer',
+  'under-construction-layer',
+  'substations-layer',
+  GENERATOR_AREAS_LAYER,
+  ...LINE_HOVER_LAYERS,
+]
 
 // Each hoverable source promotes its id property to the feature id, or numbers its features,
 // so this names the features under the cursor and the popup is only rebuilt when they change.
@@ -184,6 +203,13 @@ function selectionPoints(node: GeneratorNode | SubstationNode): [number, number]
   return substationsOf(node).map((s) => [s.long, s.lat])
 }
 
+// The sites of the selected generators, whose areas are outlined
+function selectedSites(node: SelectedNode): string[] {
+  if (node?.kind === 'generator') return [node.generator.site]
+  if (node?.kind === 'generators') return node.generators.map((g) => g.site)
+  return []
+}
+
 interface Props {
   onGeneratorClick: (generator: Generator) => void
   onSubstationClick: (substation: Substation) => void
@@ -231,6 +257,11 @@ export default function Map({
   const generatorsRef = useRef<Generator[]>(generators)
   const substationsRef = useRef<Substation[]>(substations)
   const nodeUnits = useMemo(() => unitsByNode(generators), [generators])
+  // Loaded apart from the app, as the map's first view is too far out to show them
+  const [generatorAreas, setGeneratorAreas] = useState<GeneratorAreas>({})
+  useEffect(() => {
+    void import('../data/generatorAreas.json').then((m) => setGeneratorAreas(m.default as GeneratorAreas))
+  }, [])
   const unitsByNodeRef = useRef(nodeUnits)
   const recentDataRef = useRef<RecentData | null>(null)
   // Null while they're not shown
@@ -368,6 +399,36 @@ export default function Map({
         source: 'linz-aerial',
         layout: { visibility: 'none' },
         paint: { 'raster-opacity': 1 },
+      })
+
+      // Beneath the lines, so they show crossing a station, as the HVDC does Benmore
+      map.addSource('generator-areas', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+        promoteId: 'site',
+      })
+      map.addLayer({
+        id: GENERATOR_AREAS_LAYER,
+        type: 'fill',
+        source: 'generator-areas',
+        minzoom: GENERATOR_AREAS_MIN_ZOOM,
+        paint: { 'fill-color': MAPLIBRE_COLOUR_EXPRESSION, 'fill-opacity': 0.2 },
+      })
+      map.addLayer({
+        id: 'generator-areas-outline-layer',
+        type: 'line',
+        source: 'generator-areas',
+        minzoom: GENERATOR_AREAS_MIN_ZOOM,
+        paint: { 'line-color': MAPLIBRE_COLOUR_EXPRESSION, 'line-width': 1.5, 'line-opacity': 0.8 },
+      })
+      // The selected generators' areas, outlined in the selection's blue (see selectedNode below)
+      map.addLayer({
+        id: 'generator-areas-selected-layer',
+        type: 'line',
+        source: 'generator-areas',
+        minzoom: GENERATOR_AREAS_MIN_ZOOM,
+        filter: ['literal', false],
+        paint: { 'line-color': SELECTED_COLOUR, 'line-width': 2.5 },
       })
 
       map.addSource('transmission-lines', {
@@ -571,16 +632,18 @@ export default function Map({
       }
       mapLoadedRef.current = true
 
+      // The generator on the layer under the click
+      const generatorAt = (point: maplibregl.PointLike, layer: string) => {
+        const site = map.queryRenderedFeatures(point, { layers: [layer] })[0]?.properties?.site as string | undefined
+        return site === undefined ? undefined : generatorsRef.current.find((g) => g.site === site)
+      }
+
       map.on('click', (e) => {
         // Generators take priority over substations when both overlap
-        const genFeatures = map.queryRenderedFeatures(e.point, { layers: ['generators-layer'] })
-        if (genFeatures.length > 0) {
-          const site = genFeatures[0].properties?.site as string | undefined
-          const generator = generatorsRef.current.find((g) => g.site === site)
-          if (generator) {
-            onGeneratorClickRef.current(generator)
-            return
-          }
+        const generator = generatorAt(e.point, 'generators-layer')
+        if (generator) {
+          onGeneratorClickRef.current(generator)
+          return
         }
 
         const subFeatures = map.queryRenderedFeatures(e.point, { layers: ['substations-layer'] })
@@ -588,6 +651,13 @@ export default function Map({
           const siteId = subFeatures[0].properties?.siteId as string | undefined
           const substation = substationsRef.current.find((s) => s.siteId === siteId)
           if (substation) onSubstationClickRef.current(substation)
+          return
+        }
+
+        // Then anywhere on a generator's area, as a substation inside it is picked above
+        const generatorOfArea = generatorAt(e.point, GENERATOR_AREAS_LAYER)
+        if (generatorOfArea) {
+          onGeneratorClickRef.current(generatorOfArea)
           return
         }
 
@@ -613,7 +683,7 @@ export default function Map({
         const [feature] = features
         if (!feature) return null
         const p = feature.properties
-        if (feature.layer.id === 'generators-layer') {
+        if (GENERATOR_LAYERS.includes(feature.layer.id)) {
           const generator = generatorsRef.current.find((g) => g.site === p.site)
           return generator
             ? generatorPopupHtml(
@@ -697,15 +767,28 @@ export default function Map({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const generatorPoints = useMemo(
+    () => generatorsToGeoJson(generators, periodOf(dateMode), dispatching),
+    [generators, dateMode, dispatching],
+  )
   useEffect(() => {
     const map = mapRef.current
     if (!map || generators.length === 0) return
     const update = () => {
-      const src = map.getSource<maplibregl.GeoJSONSource>('generators')
-      void src?.setData(generatorsToGeoJson(generators, periodOf(dateMode), dispatching))
+      void map.getSource<maplibregl.GeoJSONSource>('generators')?.setData(generatorPoints)
     }
     whenLoaded(map, update)
-  }, [generators, dateMode, dispatching])
+  }, [generators, generatorPoints])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || generators.length === 0) return
+    const update = () => {
+      const src = map.getSource<maplibregl.GeoJSONSource>('generator-areas')
+      void src?.setData(generatorAreasToGeoJson(generatorAreas, generatorPoints))
+    }
+    whenLoaded(map, update)
+  }, [generators, generatorPoints, generatorAreas])
 
   useEffect(() => {
     const map = mapRef.current
@@ -753,6 +836,7 @@ export default function Map({
       const hvdcColour = selectedNode?.kind === 'hvdc' ? SELECTED_COLOUR : HVDC_COLOUR
       for (const layer of ['hvdc-line-layer', 'hvdc-cables-layer'])
         map.setPaintProperty(layer, 'line-color', hvdcColour)
+      map.setFilter('generator-areas-selected-layer', ['in', ['get', 'site'], ['literal', selectedSites(selectedNode)]])
       if (!selectedNode || selectedNode.kind === 'hvdc') {
         void src.setData({ type: 'FeatureCollection', features: [] })
         return

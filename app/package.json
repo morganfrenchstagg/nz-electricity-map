@@ -10,7 +10,10 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "test": "vitest run"
+    "cpd": "jscpd",
+    "knip": "knip",
+    "test": "vitest run",
+    "generator-areas": "node build/generatorAreas.ts > src/data/generatorAreas.json.tmp && mv src/data/generatorAreas.json.tmp src/data/generatorAreas.json"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",
@@ -23,9 +26,12 @@
   },
   "devDependencies": {
     "@react-aria/optimize-locales-plugin": "^2.1.0",
+    "@types/geojson": "^7946.0.16",
     "@types/react": "^18.3.1",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^6.3.0",
+    "jscpd": "^5.4.3",
+    "knip": "^6.56.0",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "tsrs": "^7.1.0-rc.1",

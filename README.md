@@ -26,6 +26,8 @@ CI runs these on every PR, and again before deploying `main`:
 cd app
 npm run lint
 npm run format:check   # `npm run format` fixes it
+npm run cpd            # fails over 1% duplicated code (see app/.jscpd.json)
+npm run knip           # unused files, exports and dependencies (see app/knip.json)
 npm test
 npm run build          # type-checks too
 ```
@@ -67,6 +69,15 @@ The site's [API catalog](https://www.rfc-editor.org/rfc/rfc9727), at `/.well-kno
 Station, substation and HVDC pages also give their yearly generation, demand or flows, from the API's `/dispatch/aggregates/annual`, and a station's history its generation every month, from `/dispatch/aggregates/{year}/monthly` a year at a time. A decommissioned station's pages say the day it last generated (at least a MWh, as meters record a little now and then for years after), from the days of its last month with any, `/dispatch/aggregates/{year}/{month}`, and end its figures in that year. The build fetches them from the API's workers.dev address, outside the bot protection (with `VITE_API_BASE` set, from that API). There's also an Analysis section (`/analysis`), with pages about each fuel (`/analysis/fuel/hydro`), each operator with more than one station (`/analysis/operator/meridian-energy`), each island (`/analysis/island/north-island`) and the grid's renewable share (`/analysis/renewable-energy`). The grid panel links to it. Those are pages of their own, without the app, so search engines that run it still index their content (see `app/build/topics.ts`). The build fails if it can't fetch the yearly or monthly figures, as with the definitions, so a deploy never replaces the pages with ones that lack them.
 
 The app opens a station's panel at its page, and writes a single station's page into the URL in place of `?node=`. A generator's history opens its panel at All, with its records under the chart (see `app/src/utils/generationRecords.ts`), and a generator shown at All is at its history's path. Opened at a generator's page or its history's, the map starts zoomed in on the station; picking a station on the map or in the panel keeps the zoom. A station added to the API has no page until the next deploy, which runs daily as well as on each push to main.
+
+## Generators' areas
+
+Zoomed in, the map shows the ground each generator covers, from [OpenStreetMap](https://www.openstreetmap.org/copyright) (`app/src/data/generatorAreas.json`, loaded apart from the app). `app/build/generatorAreas.ts` lists the OSM `power=plant` ways and relations each generator's site is mapped as, checked by hand, and writes the file from the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API). A plant mapped as a site relation, which groups its parts rather than outlining it, gets the area around them: its dam, powerhouse and substation, or its turbines, out to their blades' tips. To pick up changes in OSM, or after adding a generator to the list (Node 22.18 or later):
+
+```
+cd app
+npm run generator-areas
+```
 
 ## Data
 

@@ -6,7 +6,7 @@ import { rangeLabel } from './dateLabels'
 // which say so in DateControls or the chart area.
 
 // e.g. "today", "9 Dec 2026 and today", or "3 of these days"
-export function missingDaysLabel(days: string[]): string {
+function missingDaysLabel(days: string[]): string {
   if (days.length > 2) return `${days.length} of these days`
   const today = todayNZ()
   return days.map((day) => (day === today ? 'today' : rangeLabel({ start: day, end: day }))).join(' and ')

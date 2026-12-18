@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type Highcharts from 'highcharts'
 import type { RecentData } from '../types'
-import { renewableChartOptions, renewableShares } from './renewables'
+import { formatRenewablePercent, pointsChange, renewableChartOptions, renewableShares } from './renewables'
 
 // Hydro, gas, a battery charging then discharging, and wind
 const data: RecentData = {
@@ -42,8 +42,44 @@ describe('renewableShares', () => {
   })
 })
 
+describe('formatRenewablePercent', () => {
+  it('rounds to the places asked for', () => {
+    expect(formatRenewablePercent(87.4)).toBe('87%')
+    expect(formatRenewablePercent(87.46, 1)).toBe('87.5%')
+  })
+
+  it('gives a decimal place from 99%, where a whole number would read as all renewable', () => {
+    expect(formatRenewablePercent(98.6)).toBe('99%')
+    expect(formatRenewablePercent(99.6)).toBe('99.6%')
+    expect(formatRenewablePercent(99.64, 1)).toBe('99.6%')
+  })
+
+  it('never reads 100% while anything else is generated', () => {
+    expect(formatRenewablePercent(99.97)).toBe('99.9%')
+    expect(formatRenewablePercent(100)).toBe('100%')
+    expect(formatRenewablePercent(100, 1)).toBe('100.0%')
+  })
+
+  it('never reads 0% while any renewable is generated', () => {
+    expect(formatRenewablePercent(0.3)).toBe('1%')
+    expect(formatRenewablePercent(0)).toBe('0%')
+  })
+})
+
+describe('pointsChange', () => {
+  it('gives the change in percentage points, to the places asked for', () => {
+    expect(pointsChange(98.2, 96.6)).toBe('+1.6 pts')
+    expect(pointsChange(96.6, 98.2, 0)).toBe('−2 pts')
+    expect(pointsChange(98.2, 96.6, 0, '%')).toBe('+2%')
+  })
+
+  it('is neither up nor down where it rounds to nothing', () => {
+    expect(pointsChange(98.2, 98.4, 0)).toBe('±0 pts')
+  })
+})
+
 describe('renewableChartOptions', () => {
-  it('charts each time’s percentage, up to 100%', () => {
+  it('charts each time’s percentage, from 0 to 100%', () => {
     const { options, unit } = renewableChartOptions({
       data,
       shares: renewableShares(data, fuelToIndices, []),
@@ -52,7 +88,7 @@ describe('renewableChartOptions', () => {
       prior: null,
     })
     expect(unit.label).toBe('%')
-    expect(options.yAxis).toMatchObject({ floor: 0, max: 100 })
+    expect(options.yAxis).toMatchObject({ min: 0, max: 100 })
     const series = options.series as Highcharts.SeriesAreaOptions[]
     expect(series).toHaveLength(1)
     expect((series[0].data as [number, number | null][]).map(([, y]) => y)).toEqual([80, null, 60])

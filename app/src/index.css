@@ -470,6 +470,12 @@ a.button-secondary {
   border-top-style: dotted;
 }
 
+/* An earlier period's dotted line and its markers (see utils/compareChart),
+   with a faint halo of the chart's background to lift them off a fill */
+.prior-line {
+  filter: drop-shadow(0 0 1px var(--color-surface));
+}
+
 /* MissingDaysMessage, in place of the chart */
 .missing-days-message {
   display: flex;

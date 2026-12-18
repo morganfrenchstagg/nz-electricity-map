@@ -12,7 +12,7 @@ import { todayNZ } from '../utils/time'
 const POLL_MS = 15 * 1000
 
 // How long a view's data waits for its estimate before it's charted without it
-export const SOLAR_WAIT_MS = 2000
+const SOLAR_WAIT_MS = 2000
 
 function isoDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10)

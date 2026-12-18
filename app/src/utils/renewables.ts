@@ -14,7 +14,7 @@ import {
 import type { AlignedPrior } from './compareChart'
 import { priorDescription, priorLine } from './compareChart'
 import type { PriorPeriod } from './compare'
-import { energyUnit, MW_UNIT, PERCENT_UNIT } from './format'
+import { PERCENT_UNIT } from './format'
 import type { DisplayUnit } from './format'
 import { nzLocalMs } from './time'
 
@@ -50,13 +50,29 @@ export function renewableShares(
   })
 }
 
-export const RENEWABLE_COLOUR = 'rgb(46, 157, 79)'
+// A renewable share, e.g. "87%", to a decimal place from 99%, "99.6%", where
+// a whole number would read as all renewable. To `digits` decimal places
+// otherwise, and never shown as 100% while anything else is generated, nor as
+// 0% while any renewable is.
+export function formatRenewablePercent(percent: number, digits = 0): string {
+  const places = percent >= 99 && percent < 100 ? Math.max(digits, 1) : digits
+  const step = 10 ** -places
+  const rounded = Number(percent.toFixed(places))
+  const shown = rounded >= 100 && percent < 100 ? 100 - step : rounded <= 0 && percent > 0 ? step : rounded
+  return `${shown.toFixed(places)}%`
+}
+
+const RENEWABLE_COLOUR = 'rgb(46, 157, 79)'
 const RENEWABLE = 'Renewable'
 
-// The change from an earlier share to the view's, in percentage points
-function pointsChange(now: number, before: number): string {
+// The change from an earlier share to the view's, in percentage points to
+// `digits` decimal places, e.g. "+1.6 pts", or with `unit` "%" "+2%": ±0 where
+// it rounds to nothing
+export function pointsChange(now: number, before: number, digits = 1, unit = ' pts'): string {
   const diff = now - before
-  return `${diff < 0 ? '−' : '+'}${Math.abs(diff).toFixed(1)} pts`
+  const size = Math.abs(diff).toFixed(digits)
+  const sign = Number(size) === 0 ? '±' : diff < 0 ? '−' : '+'
+  return `${sign}${size}${unit}`
 }
 
 interface RenewableChartInput {
@@ -71,7 +87,7 @@ interface RenewableChartInput {
 }
 
 // The renewable share of the generation over time, as a percentage, with an
-// earlier period's as a dotted line. The tooltip gives what it's a share of.
+// earlier period's as a dotted line.
 export function renewableChartOptions({ data, shares, place, aggregatePeriod, prior }: RenewableChartInput): {
   options: Highcharts.Options
   unit: DisplayUnit
@@ -81,8 +97,6 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
   const ms = times.map(nzLocalMs)
   const points: [number, number | null][] = ms.map((x, r) => [x, shares[r].percent])
   const rowByMs = new Map(ms.map((x, r) => [x, r]))
-  // Aggregate totals are MWh, given in GWh unless they stay small
-  const unit = isAggregate ? energyUnit(Math.max(0, ...shares.map((s) => s.total))) : MW_UNIT
 
   const series: Highcharts.SeriesOptionsType[] = [
     {
@@ -91,8 +105,7 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
       name: RENEWABLE,
       color: RENEWABLE_COLOUR,
       fillOpacity: 0.25,
-      // Filled down to the axis's minimum, which needn't be zero (see yAxis)
-      threshold: null,
+      threshold: 0,
       lineWidth: 2,
       // withGaps would read every step between aggregate totals as a gap
       data: isAggregate ? points : withGaps(points),
@@ -136,13 +149,10 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
       dateTimeLabelFormats: DATETIME_LABEL_FORMATS,
       plotLines: isAggregate ? [] : midnightPlotLines(times),
     },
-    // Zoomed in to the share's range, which usually sits high, but at least
-    // 20 points of it so the 5-minute data's jitter doesn't read as swings
     yAxis: {
       title: { text: PERCENT_UNIT.label },
-      floor: 0,
+      min: 0,
       max: 100,
-      minRange: 20,
       gridLineDashStyle: 'Dash',
     },
     tooltip: {
@@ -159,11 +169,10 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
         const earlier =
           p === undefined || before === null
             ? ''
-            : `<br/><span style="${muted}">${tooltipTime(prior!.ms[p], aggregatePeriod)}: <b>${PERCENT_UNIT.format(before)}</b> · ${pointsChange(share.percent, before)}</span>`
+            : `<br/><span style="${muted}">${tooltipTime(prior!.ms[p], aggregatePeriod)}: <b>${formatRenewablePercent(before, 1)}</b> · ${pointsChange(share.percent, before)}</span>`
         return (
           `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/>` +
-          `<span style="color:${RENEWABLE_COLOUR}">●</span> ${RENEWABLE}: <b>${PERCENT_UNIT.format(share.percent)}</b><br/>` +
-          `<span style="${muted}">${unit.format(share.renewable / unit.size)} of ${unit.format(share.total / unit.size)} generated</span>` +
+          `<span style="color:${RENEWABLE_COLOUR}">●</span> ${RENEWABLE}: <b>${formatRenewablePercent(share.percent, 1)}</b>` +
           earlier
         )
       },
