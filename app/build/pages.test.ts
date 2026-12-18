@@ -313,6 +313,11 @@ describe('renderPage', () => {
     expect(html).not.toContain('<title>x</title>')
   })
 
+  it('asks search engines not to index a hidden page, and only a hidden one', () => {
+    expect(renderPage(TEMPLATE, page('/flows'))).toContain('<meta name="robots" content="noindex" />')
+    expect(renderPage(TEMPLATE, home)).not.toContain('noindex')
+  })
+
   it('keeps structured data from closing its script', () => {
     const html = renderPage(TEMPLATE, { ...home, jsonLd: { name: '</script><b>' } })
     expect(html).toContain('"\\u003c/script>\\u003cb>"')
@@ -473,7 +478,8 @@ describe('files', () => {
     const xml = sitemap(buildPages(defs, []))
     expect(xml).toContain('<loc>https://electricitymap.frenchsta.gg/generator/huntly</loc>')
     expect(xml).toContain('<loc>https://electricitymap.frenchsta.gg/generator/huntly/historic</loc>')
-    expect(xml.match(/<url>/g)).toHaveLength(15)
+    expect(xml.match(/<url>/g)).toHaveLength(14)
+    expect(xml).not.toContain('/flows')
   })
 
   it('escapes text for HTML', () => {

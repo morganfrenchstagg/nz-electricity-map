@@ -35,7 +35,6 @@ import type { OutageData } from '../api'
 import type { InitialView } from '../utils/mapView'
 import type { Generator, GeneratorNode, Substation, SubstationNode, SelectedNode, RecentData } from '../types'
 import { substationsOf } from '../utils/substations'
-import { FLOWS_PATH } from '../utils/stationPaths'
 
 // maplibre's worker is a separate file. Vite bundles it (?worker&url) and maplibre is
 // told where it ended up, as it can't find it beside its own module once bundled.
@@ -227,7 +226,8 @@ interface Props {
   // The generators in service during it are on the map, with its outages (see useOutages)
   dateMode: DateMode
   // Whether the lines' estimated flows are shown, as they are on the power flow
-  // page (see FlowsPage). Its toggle links between that page and the home page.
+  // page (see FlowsPage), a hidden feature for now: nothing links to it, but it
+  // links back to the home page
   showFlows?: boolean
   isMobile?: boolean
 }
@@ -990,19 +990,11 @@ export default function Map({
             </button>
           ))}
         </div>
-        <div className="toggle-group toggle-group--map">
-          <a
-            href={showFlows ? '/' : FLOWS_PATH}
-            aria-current={showFlows ? 'page' : undefined}
-            title={
-              showFlows
-                ? 'Back to the map of generation'
-                : "The estimated flow along each transmission line, from each substation's generation and load"
-            }
-          >
-            Power flow
-          </a>
-        </div>
+        {showFlows && (
+          <div className="toggle-group toggle-group--map">
+            <a href="/">← Live map</a>
+          </div>
+        )}
       </div>
     </div>
   )

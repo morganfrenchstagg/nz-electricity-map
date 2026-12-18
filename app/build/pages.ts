@@ -620,6 +620,8 @@ function flowsPage(): Page {
     description,
     body,
     jsonLd: graph(webPage(FLOWS_PATH, heading, description, { breadcrumb: crumbs.jsonLd })),
+    // Only for those given the link, for now
+    hidden: true,
   }
 }
 
@@ -845,6 +847,7 @@ export function renderPage(template: string, page: Page, chartScript?: string, a
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
     `<script type="application/ld+json">${JSON.stringify(page.jsonLd).replace(/</g, '\\u003c')}</script>`,
+    ...(page.hidden ? ['<meta name="robots" content="noindex" />'] : []),
     ...(page.standalone ? [] : [appPreloads(api || API_URL, page.path)]),
   ].join('\n    ')
   const body = `<div class="prerender">\n${header(page.live ?? '/', page.path)}\n<main class="prerender__main">\n${page.body}\n</main>\n${FOOTER}\n</div>`
@@ -862,7 +865,10 @@ export function renderPage(template: string, page: Page, chartScript?: string, a
 export function sitemap(pages: Page[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map((p) => `  <url><loc>${esc(ORIGIN + p.path)}</loc></url>`).join('\n')}
+${pages
+  .filter((p) => !p.hidden)
+  .map((p) => `  <url><loc>${esc(ORIGIN + p.path)}</loc></url>`)
+  .join('\n')}
 </urlset>
 `
 }
