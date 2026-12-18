@@ -140,10 +140,11 @@ describe('buildPages', () => {
   const pages = buildPages(defs, [])
   const page = (path: string) => pages.find((p) => p.path === path)!
 
-  it("writes the home, HVDC, pipeline, topic and every station page, and each generator's history", () => {
+  it("writes the home, HVDC, power flow, pipeline, topic and every station page, and each generator's history", () => {
     expect(pages.map((p) => p.path)).toEqual([
       '/',
       '/hvdc',
+      '/flows',
       '/pipeline',
       '/analysis',
       '/analysis/fuel/gas',
@@ -312,6 +313,11 @@ describe('renderPage', () => {
     expect(html).not.toContain('<title>x</title>')
   })
 
+  it('asks search engines not to index a hidden page, and only a hidden one', () => {
+    expect(renderPage(TEMPLATE, page('/flows'))).toContain('<meta name="robots" content="noindex" />')
+    expect(renderPage(TEMPLATE, home)).not.toContain('noindex')
+  })
+
   it('keeps structured data from closing its script', () => {
     const html = renderPage(TEMPLATE, { ...home, jsonLd: { name: '</script><b>' } })
     expect(html).toContain('"\\u003c/script>\\u003cb>"')
@@ -473,6 +479,7 @@ describe('files', () => {
     expect(xml).toContain('<loc>https://electricitymap.frenchsta.gg/generator/huntly</loc>')
     expect(xml).toContain('<loc>https://electricitymap.frenchsta.gg/generator/huntly/historic</loc>')
     expect(xml.match(/<url>/g)).toHaveLength(14)
+    expect(xml).not.toContain('/flows')
   })
 
   it('escapes text for HTML', () => {

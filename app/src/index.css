@@ -304,9 +304,10 @@ a.button-secondary {
   border-radius: var(--radius-md);
 }
 
-.toggle-group > button {
+.toggle-group > :is(button, a) {
   padding: var(--space-xs) var(--space-md);
   border: none;
+  text-decoration: none;
   background: var(--color-surface);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
@@ -314,7 +315,7 @@ a.button-secondary {
   cursor: pointer;
 }
 
-.toggle-group > button:not(:last-child) {
+.toggle-group > :is(button, a):not(:last-child) {
   border-right: 1px solid var(--color-border);
 }
 
@@ -649,13 +650,13 @@ a.button-secondary {
   filter: invert(1);
 }
 
-/* The map's Street / Satellite switch: a larger ToggleGroup */
+/* The map's Street / Satellite switch, and the power flow page's link back: a larger ToggleGroup */
 .toggle-group--map {
   border-color: var(--color-border-strong);
   box-shadow: var(--shadow-floating);
 }
 
-.toggle-group--map > button {
+.toggle-group--map > :is(button, a) {
   padding: var(--space-md) var(--space-xl);
   color: var(--color-text);
   font-size: var(--font-size-base);
@@ -663,7 +664,7 @@ a.button-secondary {
   line-height: normal;
 }
 
-.toggle-group--map > button:not(:last-child) {
+.toggle-group--map > :is(button, a):not(:last-child) {
   border-right-color: var(--color-border-strong);
 }
 

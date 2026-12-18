@@ -9,6 +9,8 @@ import {
   generatorHistoricTitle,
   generatorPath,
   generatorTitle,
+  FLOWS_PATH,
+  FLOWS_TITLE,
   HOME_TITLE,
   HVDC_PATH,
   HVDC_TITLE,
@@ -600,6 +602,29 @@ ${hvdcStats(ctx)}
   }
 }
 
+function flowsPage(): Page {
+  const heading = 'Transmission Power Flow'
+  const description =
+    "An estimate of the power flowing along each of New Zealand's transmission lines right now, from each substation's generation and load."
+  const crumbs = breadcrumbs([
+    { name: SITE_NAME, path: '/' },
+    { name: heading, path: FLOWS_PATH },
+  ])
+  const body = `${crumbs.html}
+<h1>${heading}</h1>
+<p>${esc(description)}</p>
+<p>Nothing publishes the lines' flows, so they're estimated with a DC power flow across each island: each substation puts in its generation less its load, and power divides between the paths by their reactance. The <a href="${HVDC_PATH}">HVDC Inter-Island link</a> takes its flow out at Benmore and puts it in at Haywards. It's only a rough guide.</p>`
+  return {
+    path: FLOWS_PATH,
+    title: FLOWS_TITLE,
+    description,
+    body,
+    jsonLd: graph(webPage(FLOWS_PATH, heading, description, { breadcrumb: crumbs.jsonLd })),
+    // Only for those given the link, for now
+    hidden: true,
+  }
+}
+
 function projectCapacity(n: UnderConstructionNode): number {
   return n.capacityMW ?? n.capacityMWp ?? 0
 }
@@ -744,6 +769,7 @@ export function buildPages(
   return [
     homePage(ctx),
     hvdcPage(ctx),
+    flowsPage(),
     pipelinePage(projects),
     ...topicPages(ctx),
     ...defs.generators.flatMap((g) => [generatorPage(g, ctx, figures), generatorHistoricPage(g, ctx, figures)]),
@@ -821,6 +847,7 @@ export function renderPage(template: string, page: Page, chartScript?: string, a
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
     `<script type="application/ld+json">${JSON.stringify(page.jsonLd).replace(/</g, '\\u003c')}</script>`,
+    ...(page.hidden ? ['<meta name="robots" content="noindex" />'] : []),
     ...(page.standalone ? [] : [appPreloads(api || API_URL, page.path)]),
   ].join('\n    ')
   const body = `<div class="prerender">\n${header(page.live ?? '/', page.path)}\n<main class="prerender__main">\n${page.body}\n</main>\n${FOOTER}\n</div>`
@@ -838,7 +865,10 @@ export function renderPage(template: string, page: Page, chartScript?: string, a
 export function sitemap(pages: Page[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map((p) => `  <url><loc>${esc(ORIGIN + p.path)}</loc></url>`).join('\n')}
+${pages
+  .filter((p) => !p.hidden)
+  .map((p) => `  <url><loc>${esc(ORIGIN + p.path)}</loc></url>`)
+  .join('\n')}
 </urlset>
 `
 }

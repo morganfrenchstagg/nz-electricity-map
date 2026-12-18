@@ -72,6 +72,9 @@ export interface Page {
   body: string
   // A page of its own, without the app, which would replace its content (see renderPage)
   standalone?: boolean
+  // A hidden feature's page: nothing links to it, it's left out of the sitemap,
+  // and search engines are asked not to index it
+  hidden?: boolean
   // Where its header's Open live map button goes, if not the map as it opens
   live?: string
   // HTML for its Markdown only, after its content: for agents, where its data is
