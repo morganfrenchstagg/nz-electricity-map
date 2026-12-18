@@ -18,7 +18,7 @@ import { HVDC_DESIGN_KV } from './hvdc'
 
 export type LngLat = [number, number]
 
-export interface GridLine {
+interface GridLine {
   id: number
   // Its circuit, e.g. ARI-EDG-A, the A circuit between Arapuni and Edgecumbe
   code: string
@@ -34,7 +34,7 @@ export interface GridLine {
 
 // A stretch of a line between two of the places it connects: substations (by
 // siteId) or junctions with other lines
-export interface LineSection {
+interface LineSection {
   line: GridLine
   from: string
   to: string
