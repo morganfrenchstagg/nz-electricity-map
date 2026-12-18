@@ -12,7 +12,8 @@
     "format:check": "oxfmt --check",
     "cpd": "jscpd",
     "knip": "knip",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generator-areas": "node build/generatorAreas.ts > src/data/generatorAreas.json.tmp && mv src/data/generatorAreas.json.tmp src/data/generatorAreas.json"
   },
   "dependencies": {
     "@internationalized/date": "^3.12.4",

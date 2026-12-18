@@ -117,6 +117,10 @@ export default function InfoModal({ onClose }: { onClose: () => void }) {
               <li>
                 Aerial imagery: <Link href="https://basemaps.linz.govt.nz">LINZ Basemaps</Link>.
               </li>
+              <li>
+                Generators' areas: <Link href="https://www.openstreetmap.org/copyright">OpenStreetMap</Link>{' '}
+                contributors, as each station is mapped there, or around a wind farm's turbines.
+              </li>
               <li>Generation pipeline: compiled for this site from public sources.</li>
             </ul>
           </Section>

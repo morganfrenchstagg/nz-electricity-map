@@ -64,6 +64,15 @@ Station, substation and HVDC pages also give their yearly generation, demand or 
 
 The app opens a station's panel at its page, and writes a single station's page into the URL in place of `?node=`. A generator's history opens its panel at All, with its records under the chart (see `app/src/utils/generationRecords.ts`), and a generator shown at All is at its history's path. Opened at a generator's page or its history's, the map starts zoomed in on the station; picking a station on the map or in the panel keeps the zoom. A station added to the API has no page until the next deploy, which runs daily as well as on each push to main.
 
+## Generators' areas
+
+Zoomed in, the map shows the ground each generator covers, from [OpenStreetMap](https://www.openstreetmap.org/copyright) (`app/src/data/generatorAreas.json`, loaded apart from the app). `app/build/generatorAreas.ts` lists the OSM `power=plant` ways and relations each generator's site is mapped as, checked by hand, and writes the file from the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API). A plant mapped as a site relation, which groups its parts rather than outlining it, gets the area around them: its dam, powerhouse and substation, or its turbines, out to their blades' tips. To pick up changes in OSM, or after adding a generator to the list (Node 22.18 or later):
+
+```
+cd app
+npm run generator-areas
+```
+
 ## Data
 
 The map shows data from [EMI](https://www.emi.ea.govt.nz) provided by the Electricity Authority (New Zealand) and from [Transpower New Zealand](https://www.transpower.co.nz), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It's aggregated and reshaped for the map, and neither licensor endorses this site. The app credits them in the panels' About this site modal and behind the map's ⓘ button (see `app/src/attribution.ts`).

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { FeatureCollection } from 'geojson'
-import { generatorsToGeoJson, substationsToGeoJson, underConstructionToGeoJson } from './geo'
+import type { FeatureCollection, MultiPolygon } from 'geojson'
+import { generatorAreasToGeoJson, generatorsToGeoJson, substationsToGeoJson, underConstructionToGeoJson } from './geo'
 import { nzLocalMs } from './time'
 import type { Generator, Substation, UnderConstructionNode, Unit } from '../types'
 
@@ -62,6 +62,32 @@ describe('generatorsToGeoJson', () => {
     const KWK = generator('KWK', [unit('MPE1101 KWK0', 77, { commissioned: undefined })])
     expect(sites(generatorsToGeoJson([KWK], day('2026-10-13'), new Set(['MPE1101 KWK0'])))).toEqual([['KWK', 0]])
     expect(sites(generatorsToGeoJson([KWK], day('2026-10-13'), new Set()))).toEqual([])
+  })
+})
+
+describe('generatorAreasToGeoJson', () => {
+  const area: MultiPolygon = {
+    type: 'MultiPolygon',
+    coordinates: [
+      [
+        [
+          [168.8, -46.1],
+          [168.9, -46.1],
+          [168.9, -46.2],
+          [168.8, -46.1],
+        ],
+      ],
+    ],
+  }
+
+  it("gives the areas of the generators on the map their points' properties", () => {
+    const points = generatorsToGeoJson([KWD, TCC], day('2026-04-01'))
+    const areas = generatorAreasToGeoJson({ KWD: area, TCC: area }, points)
+    expect(areas.features).toEqual([{ type: 'Feature', geometry: area, properties: points.features[0].properties }])
+  })
+
+  it('leaves out generators without an area', () => {
+    expect(generatorAreasToGeoJson({}, generatorsToGeoJson([KWD], day('2026-04-01'))).features).toEqual([])
   })
 })
 

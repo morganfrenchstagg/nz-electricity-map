@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection } from 'geojson'
+import type { Feature, FeatureCollection, MultiPolygon } from 'geojson'
 import type { Generator, Substation, UnderConstructionNode, Unit } from '../types'
 import { inServiceDuring, isCharging, isCommissioning } from './generators'
 import type { Period } from './time'
@@ -48,6 +48,20 @@ export function generatorsToGeoJson(
   // data order, so clicks and hovers on overlapping points pick the largest one too
   features.sort((a, b) => a.properties!.totalCapacityMW - b.properties!.totalCapacityMW)
 
+  return { type: 'FeatureCollection', features }
+}
+
+// The ground each generator on the map covers, from OpenStreetMap (see build/generatorAreas.ts),
+// keyed by site. Many have none.
+export type GeneratorAreas = Record<string, MultiPolygon>
+
+// The areas of the generators in `points` (from generatorsToGeoJson), with their points'
+// properties, so they're coloured by fuel and found by site as their points are
+export function generatorAreasToGeoJson(areas: GeneratorAreas, points: FeatureCollection): FeatureCollection {
+  const features: Feature[] = points.features.flatMap((point) => {
+    const area = areas[point.properties!.site as string]
+    return area ? [{ type: 'Feature', geometry: area, properties: point.properties }] : []
+  })
   return { type: 'FeatureCollection', features }
 }
 
