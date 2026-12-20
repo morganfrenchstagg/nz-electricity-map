@@ -68,14 +68,7 @@ import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
 import { formatRenewablePercent, pointsChange, renewableChartOptions, renewableShares } from '../utils/renewables'
 import { useCurtailment } from '../hooks/useCurtailment'
-import {
-  CURTAILED,
-  CURTAILED_COLOUR,
-  curtailedSeries,
-  curtailmentRequestOf,
-  curtailmentRows,
-  isCurtailable,
-} from '../utils/curtailment'
+import { CURTAILED, curtailedSeries, curtailmentRequestOf, curtailmentRows, isCurtailable } from '../utils/curtailment'
 
 type Island = 'all' | 'NI' | 'SI'
 
@@ -1202,7 +1195,9 @@ export default function GridOverviewPanel({
             <ChartSettingsMenu
               settings={chartSettings}
               onChange={onChartSettingsChange}
-              offered={['chartType', 'solar', 'fossil']}
+              offered={
+                curtailedCharted ? ['chartType', 'solar', 'fossil', 'curtailed'] : ['chartType', 'solar', 'fossil']
+              }
             />
           )}
         </div>
@@ -1226,21 +1221,7 @@ export default function GridOverviewPanel({
                     </SeriesButton>,
                   ]
                 : []),
-              ...(curtailedCharted
-                ? [
-                    <SeriesButton
-                      key="curtailed"
-                      colour={CURTAILED_COLOUR}
-                      active={curtailedShown}
-                      onClick={() =>
-                        onChartSettingsChange({ ...chartSettings, curtailed: curtailedShown ? 'hidden' : 'shown' })
-                      }
-                    >
-                      {CURTAILED}
-                    </SeriesButton>,
-                  ]
-                : []),
-              ...(demandCharted || curtailedCharted ? [<div key="divider" className="divider" />] : []),
+              ...(demandCharted ? [<div key="divider" className="divider" />] : []),
             ]}
             items={seriesFuels.map((fuel) => (
               <SeriesButton

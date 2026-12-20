@@ -911,37 +911,20 @@ export default function GeneratorPanel({
         {viewMode === 'generation' && (
           <div className="toolbar-end">
             <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
-            <ChartSettingsMenu settings={chartSettings} onChange={onChartSettingsChange} offered={['chartType']} />
+            <ChartSettingsMenu
+              settings={chartSettings}
+              onChange={onChartSettingsChange}
+              offered={curtailedCharted ? ['chartType', 'curtailed'] : ['chartType']}
+            />
           </div>
         )}
       </PanelToolbar>
 
-      {(unitButtons.length > 0 || curtailedCharted) && (
+      {unitButtons.length > 0 && (
         <div className="section">
           <SeriesButtonRow
-            lead={
-              curtailedCharted
-                ? [
-                    <SeriesButton
-                      key="curtailed"
-                      colour={curtailedColour}
-                      active={curtailedShown}
-                      onClick={() =>
-                        onChartSettingsChange({ ...chartSettings, curtailed: curtailedShown ? 'hidden' : 'shown' })
-                      }
-                    >
-                      {CURTAILED}
-                    </SeriesButton>,
-                    ...(unitButtons.length > 0 ? [<div key="divider" className="divider" />] : []),
-                  ]
-                : []
-            }
             items={unitButtons}
-            trail={
-              unitButtons.length > 0
-                ? [<ClearButton key="clear" cleared={nothingSelected} onClick={clearOrSelectAll} />]
-                : []
-            }
+            trail={[<ClearButton key="clear" cleared={nothingSelected} onClick={clearOrSelectAll} />]}
           />
         </div>
       )}

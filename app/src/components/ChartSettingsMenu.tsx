@@ -29,8 +29,13 @@ export default function ChartSettingsMenu({ settings, onChange, offered }: Props
                 <Checkbox
                   key={key}
                   className="checkbox"
-                  isSelected={settings[key] === options[1].value}
-                  onChange={(ticked) => onChange({ ...settings, [key]: options[ticked ? 1 : 0].value })}
+                  isSelected={settings[key] === setting.checkbox}
+                  onChange={(ticked) =>
+                    onChange({
+                      ...settings,
+                      [key]: options.find((o) => (o.value === setting.checkbox) === ticked)!.value,
+                    })
+                  }
                 >
                   <span className="checkbox-box" aria-hidden="true">
                     ✓
