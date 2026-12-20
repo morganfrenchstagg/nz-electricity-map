@@ -15,9 +15,9 @@ interface ChartSettingDefinition {
   param: string
   // The first is the default
   options: readonly ChartSettingOption[]
-  // A setting of two options shown as a checkbox, ticked for the second,
-  // rather than as a toggle of both
-  checkbox?: true
+  // A setting of two options shown as a checkbox, ticked for this one of
+  // them, rather than as a toggle of both
+  checkbox?: string
 }
 
 export const CHART_SETTINGS = {
@@ -37,7 +37,7 @@ export const CHART_SETTINGS = {
   solar: {
     label: 'Combine distributed and grid-scale solar',
     param: 'solar',
-    checkbox: true,
+    checkbox: 'combined',
     options: [
       { value: 'separate', label: 'Separate' },
       { value: 'combined', label: 'Combined' },
@@ -48,21 +48,20 @@ export const CHART_SETTINGS = {
   fossil: {
     label: 'Combine fossil fuels',
     param: 'fossil',
-    checkbox: true,
+    checkbox: 'combined',
     options: [
       { value: 'separate', label: 'Separate' },
       { value: 'combined', label: 'Combined' },
     ],
   },
-  // Wind and solar's curtailment stacked over their generation, picked with
-  // the Curtailed series button rather than from the menu
+  // Wind and solar's curtailment stacked over their generation, or left off
   curtailed: {
-    label: 'Curtailed',
+    label: 'Show curtailment',
     param: 'curtailed',
-    checkbox: true,
+    checkbox: 'shown',
     options: [
-      { value: 'hidden', label: 'Hidden' },
       { value: 'shown', label: 'Shown' },
+      { value: 'hidden', label: 'Hidden' },
     ],
   },
 } as const satisfies Record<string, ChartSettingDefinition>
