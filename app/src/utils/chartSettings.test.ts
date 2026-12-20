@@ -61,8 +61,9 @@ describe('writeChartSettings', () => {
 
   it('reads back what it writes', () => {
     const params = new URLSearchParams()
-    writeChartSettings({ chartType: 'line', solar: 'combined', fossil: 'combined' }, params)
-    expect(params.toString()).toBe('chart=line&solar=combined&fossil=combined')
-    expect(readChartSettings(params)).toEqual({ chartType: 'line', solar: 'combined', fossil: 'combined' })
+    const settings = { chartType: 'line', solar: 'combined', fossil: 'combined', curtailed: 'shown' } as const
+    writeChartSettings(settings, params)
+    expect(params.toString()).toBe('chart=line&solar=combined&fossil=combined&curtailed=shown')
+    expect(readChartSettings(params)).toEqual(settings)
   })
 })

@@ -89,9 +89,16 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>()
 
-async function getJson<T>(path: string, notFound?: T, base = API_BASE): Promise<{ value: T; maxAgeMs: number }> {
+// `notFound` is the value for a 404, or for any of `notFoundStatuses` where an
+// endpoint answers a request for what it has nothing for with another status
+async function getJson<T>(
+  path: string,
+  notFound?: T,
+  base = API_BASE,
+  notFoundStatuses: readonly number[] = [404],
+): Promise<{ value: T; maxAgeMs: number }> {
   const res = await fetch(`${base}/${path}`)
-  if (res.status === 404 && notFound !== undefined) return { value: notFound, maxAgeMs: 0 }
+  if (notFoundStatuses.includes(res.status) && notFound !== undefined) return { value: notFound, maxAgeMs: 0 }
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const maxAge = /\bmax-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')
   return { value: (await res.json()) as T, maxAgeMs: maxAge ? Number(maxAge[1]) * 1000 : 0 }
@@ -349,4 +356,52 @@ export interface QuarterlyGeneration {
 
 export function fetchQuarterlyGeneration(): Promise<QuarterlyGeneration> {
   return cachedJson('dispatch/aggregates/quarterly')
+}
+
+// Why a unit was curtailed, in MWh: held at the offers it priced under the
+// nodal price, being stepped back up once the price is over them again, or
+// for some other reason, e.g. a constraint
+export interface CurtailmentEnergy {
+  price: number
+  release: number
+  other: number
+}
+
+// How much more each wind and solar unit could have generated than it was
+// dispatched to, in each 5-minute interval of an NZ day (MW), by node, and
+// over the day by cause
+export interface CurtailmentDay {
+  date: string
+  series: string[]
+  data: [string, ...number[]][]
+  energy: Record<string, CurtailmentEnergy>
+}
+
+// Each curtailed unit's MWh in each day or month (by its first day) from
+// `from` to `to`, and over them all by cause
+export interface CurtailmentRange {
+  from: string
+  to: string
+  resolution: 'daily' | 'monthly'
+  series: string[]
+  data: [string, ...number[]][]
+  energy: Record<string, CurtailmentEnergy>
+}
+
+// `date` is a "YYYY-MM-DD" NZ date. Null for a day not calculated yet, which is
+// a day or two after it, once EMI has published its dispatch and offers.
+export function fetchCurtailmentDay(date: string): Promise<CurtailmentDay | null> {
+  return cachedJson<CurtailmentDay | null>(`curtailment/${date}`, { notFound: null })
+}
+
+// Up to 366 days of daily totals, or any span of monthly ones. The API stops
+// the range at the latest day it's calculated, and 400s one starting after it,
+// which is null here.
+export function fetchCurtailmentRange(
+  from: string,
+  to: string,
+  resolution: CurtailmentRange['resolution'],
+): Promise<CurtailmentRange | null> {
+  const path = `curtailment?from=${from}&to=${to}&resolution=${resolution}`
+  return cachedJson<CurtailmentRange | null>(path, { load: () => getJson(path, null, API_BASE, [400, 404]) })
 }

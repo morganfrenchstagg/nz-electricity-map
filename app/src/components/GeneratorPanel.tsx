@@ -13,7 +13,7 @@ import { chartReach, dataInterval, timeChartAccessibility, tooltipTime, totalMWh
 import type { ChartRow } from '../utils/chart'
 import { alignPrior, priorDescription, priorLine, priorTooltip, priorTotalLine } from '../utils/compareChart'
 import { CompareLegend } from './CompareMenu'
-import { nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
+import { codeOf, nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
 import { createGeneratorAdapter, createMultiGeneratorAdapter } from '../utils/generatorAdapter'
 import { energyUnit, formatEnergy, formatMW, formatMWh, MW_UNIT, PERCENT_UNIT } from '../utils/format'
 import type { DisplayUnit } from '../utils/format'
@@ -35,6 +35,15 @@ import { ChartMessage, NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
 import GenerationRecords from './GenerationRecords'
 import { isCharging } from '../utils/generators'
+import { useCurtailment } from '../hooks/useCurtailment'
+import {
+  curtailedSeries,
+  CURTAILED,
+  CURTAILED_COLOUR,
+  curtailmentRequestOf,
+  curtailmentRows,
+  isCurtailable,
+} from '../utils/curtailment'
 
 const OutageModal = lazy(() => import('./OutageModal'))
 
@@ -343,6 +352,43 @@ export default function GeneratorPanel({
   const { chartType } = chartSettings
   const proportion = chartType === 'proportion'
 
+  // How much more the wind and solar units shown could have generated than
+  // they were dispatched to, stacked over their generation, though not as a
+  // share of it. Fetched only while it's shown.
+  // Kept in the link, so it carries over from the grid overview
+  const curtailedShown = chartSettings.curtailed === 'shown'
+  const curtailableCodes = useMemo(
+    () =>
+      new Set(
+        allCodes.filter((code) => {
+          const unit = findUnit(code)
+          return unit !== null && isCurtailable(unit)
+        }),
+      ),
+    [allCodes, findUnit],
+  )
+  const curtailedCharted = viewMode === 'generation' && !proportion && curtailableCodes.size > 0
+  const curtailmentRequest = useMemo(
+    () =>
+      curtailedCharted && curtailedShown && chartData
+        ? curtailmentRequestOf(
+            chartData.rows.map((row) => row.time),
+            aggregatePeriod,
+            todayNZ(),
+          )
+        : null,
+    [curtailedCharted, curtailedShown, chartData, aggregatePeriod],
+  )
+  const { curtailment, loading: curtailmentLoading } = useCurtailment(curtailmentRequest)
+  const shownCurtailed = useMemo(() => {
+    if (!curtailmentRequest || !curtailment || !chartData) return null
+    return curtailmentRows(
+      chartData.rows.map((row) => row.time),
+      curtailment,
+      (node) => curtailableCodes.has(node) && effectiveCodes.has(node),
+    )
+  }, [curtailmentRequest, curtailment, chartData, curtailableCodes, effectiveCodes])
+
   // The chart, and the unit its values are in, for its CSV
   const chart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
     if (!chartData) return null
@@ -367,12 +413,16 @@ export default function GeneratorPanel({
 
     // Aggregate totals are MWh, charted in GWh unless the columns stay small.
     // As lines, every unit is charted from zero.
-    const stacked = chartType !== 'line' && chartData.codes.length > 1
+    // A single unit is stacked too under its curtailment
+    const stacked = chartType !== 'line' && (chartData.codes.length > 1 || shownCurtailed !== null)
     const shownCodes = chartData.codes.filter((code) => effectiveCodes.has(code))
     const unit = isAggregate
       ? energyUnit(
           chartReach(
-            chartData.rows.map((row) => shownCodes.map((code) => row[code] as number)),
+            chartData.rows.map((row, r) => [
+              ...shownCodes.map((code) => row[code] as number),
+              shownCurtailed?.[r] ?? 0,
+            ]),
             stacked,
           ),
         )
@@ -454,6 +504,20 @@ export default function GeneratorPanel({
       colourFor: adapter.colourFor,
       transformValue: proportion ? undefined : (value) => value / unit.size,
       extraSeries: [...(capSeries ? [capSeries] : []), ...priorSeries],
+      topSeries: shownCurtailed
+        ? [
+            curtailedSeries({
+              points: chartData.rows.map((row, r) => {
+                const value = shownCurtailed[r]
+                return [nzLocalMs(row.time), value === null ? null : value / unit.size]
+              }),
+              type: chartType === 'line' ? 'line' : isAggregate ? 'column' : 'area',
+              stacked,
+              stack: isAggregate ? undefined : 'pos',
+              aggregatePeriod,
+            }),
+          ]
+        : [],
       legend: adapter.showLegend,
       yAxis: proportion
         ? // The shares' floating point sums can come out a hair over 100
@@ -462,11 +526,14 @@ export default function GeneratorPanel({
           ? { title: { text: unit.label }, softMin: 0, gridLineDashStyle: 'Dash' }
           : adapter.yAxisOptions(capacityCodes, chartData.rows),
       tooltipFormatter: function () {
-        const points = this.points ?? []
+        // The units' points, without the curtailment's, which has a row of its own
+        const allPoints = this.points ?? []
+        const points = allPoints.filter((p) => codeOf(p, chartData.codes) !== undefined)
+        const curtailedPoint = allPoints.find((p) => p.series.options.id === 'curtailed')
         const formatValue = unit.format
         const row = rowByMs.get(this.x)
         const valueFor = proportion
-          ? (p: Highcharts.Point) => ((row?.[chartData.codes[p.series.index]] as number) || 0) / unit.size
+          ? (p: Highcharts.Point) => ((row?.[codeOf(p, chartData.codes) ?? ''] as number) || 0) / unit.size
           : undefined
         const context = {
           codes: chartData.codes,
@@ -499,6 +566,21 @@ export default function GeneratorPanel({
             cap !== null ? ` / ${formatValue(cap)} (${cap > 0 ? Math.round((total / cap) * 100) : 0}%)` : '',
           )
         }
+        // Under the generation: what was curtailed, and its share of what the
+        // wind and solar units shown could have generated
+        if (curtailedPoint?.y != null && row) {
+          const curtailed = curtailedPoint.y
+          const generated =
+            [...curtailableCodes]
+              .filter((code) => effectiveCodes.has(code))
+              .reduce((sum, code) => sum + Math.max((row[code] as number) || 0, 0), 0) / unit.size
+          const potential = curtailed + generated
+          const share = potential > 0 ? ` · ${((curtailed / potential) * 100).toFixed(1)}% of potential` : ''
+          const muted = 'color:var(--color-text-muted)'
+          rows +=
+            `<tr><td style="${muted};padding-left:var(--space-lg)">${CURTAILED}</td>` +
+            `<td colspan="2" style="${muted}">${formatValue(curtailed)}${share}</td></tr>`
+        }
         // The earlier period's values at the same time, and how they've changed
         const p = aligned?.indexAt(this.x)
         const earlier = !priorChartData
@@ -523,7 +605,9 @@ export default function GeneratorPanel({
           ? "Each unit's share of the generation, stacked"
           : stacked
             ? 'Generation from each unit, stacked'
-            : 'Generation') + priorDescription(priorSeries.length > 0 ? (prior?.period ?? null) : null),
+            : 'Generation') +
+          (shownCurtailed ? ', with how much more could have been generated than was dispatched, above it' : '') +
+          priorDescription(priorSeries.length > 0 ? (prior?.period ?? null) : null),
         aggregatePeriod,
         proportion ? PERCENT_UNIT : unit,
         dataInterval(chartData.rows.map((row) => row.time)),
@@ -542,6 +626,8 @@ export default function GeneratorPanel({
     proportion,
     prior,
     priorChartData,
+    shownCurtailed,
+    curtailableCodes,
   ])
   const chartOptions = chart?.options ?? null
 
@@ -806,7 +892,7 @@ export default function GeneratorPanel({
             onCompareChange={onCompareChange}
             compact={compactToolbar}
             lastUpdated={lastUpdated}
-            loading={dataLoading || priorNode.loading}
+            loading={dataLoading || priorNode.loading || curtailmentLoading}
             error={dataError}
             priorError={priorNode.error !== null}
             empty={allCodes.length === 0}
@@ -821,11 +907,32 @@ export default function GeneratorPanel({
         )}
       </PanelToolbar>
 
-      {unitButtons.length > 0 && (
+      {(unitButtons.length > 0 || curtailedCharted) && (
         <div className="section">
           <SeriesButtonRow
+            lead={
+              curtailedCharted
+                ? [
+                    <SeriesButton
+                      key="curtailed"
+                      colour={CURTAILED_COLOUR}
+                      active={curtailedShown}
+                      onClick={() =>
+                        onChartSettingsChange({ ...chartSettings, curtailed: curtailedShown ? 'hidden' : 'shown' })
+                      }
+                    >
+                      {CURTAILED}
+                    </SeriesButton>,
+                    ...(unitButtons.length > 0 ? [<div key="divider" className="divider" />] : []),
+                  ]
+                : []
+            }
             items={unitButtons}
-            trail={[<ClearButton key="clear" cleared={nothingSelected} onClick={clearOrSelectAll} />]}
+            trail={
+              unitButtons.length > 0
+                ? [<ClearButton key="clear" cleared={nothingSelected} onClick={clearOrSelectAll} />]
+                : []
+            }
           />
         </div>
       )}

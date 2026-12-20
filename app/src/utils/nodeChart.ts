@@ -22,6 +22,8 @@ interface NodeChartOptions {
   transformValue?: (value: number) => number
   // Charted after the codes' series
   extraSeries?: Highcharts.SeriesOptionsType[]
+  // Charted before them, so on top of their stack
+  topSeries?: Highcharts.SeriesOptionsType[]
   legend?: boolean
   yAxis: Highcharts.YAxisOptions
   tooltipFormatter: Highcharts.TooltipFormatterCallbackFunction
@@ -42,6 +44,7 @@ export function nodeChartOptions({
   colourFor,
   transformValue = identity,
   extraSeries = [],
+  topSeries = [],
   legend = false,
   yAxis,
   tooltipFormatter,
@@ -60,6 +63,8 @@ export function nodeChartOptions({
     const colour = colourFor(code)
     return {
       type: columns ? 'column' : type,
+      // Its code, which the tooltip finds it by (see codeOf)
+      id: code,
       name: labelFor(code),
       color: colour,
       // Highcharts rounds each column's edges to whole pixels separately, so a
@@ -114,7 +119,9 @@ export function nodeChartOptions({
         stacking,
       },
     },
-    series: [...series, ...extraSeries],
+    // Each in its place, as a chart updated in place would otherwise add a
+    // series shown again after the rest, at the bottom of the stack
+    series: [...topSeries, ...series, ...extraSeries].map((s, index) => ({ ...s, index })),
   }
 }
 
@@ -152,6 +159,12 @@ interface TooltipRowContext {
   valueFor?: (point: Highcharts.Point) => number
 }
 
+// The code a point's series charts, or undefined for any other series
+export function codeOf(point: Highcharts.Point, codes: string[]): string | undefined {
+  const id = point.series.options.id
+  return id !== undefined && codes.includes(id) ? id : undefined
+}
+
 // A point's row in a node chart's tooltip: its colour, its series' name, its
 // value (and `after` it, e.g. a generator's capacity) and its node's price
 export function tooltipRow(
@@ -162,7 +175,7 @@ export function tooltipRow(
   const value = valueFor ? valueFor(point) : (point.y ?? 0)
   const val = formatValue(value)
   const formatted = value === 0 ? val : `<b>${val}</b>`
-  const code = codes[point.series.index]
+  const code = codeOf(point, codes)
   const price = code !== undefined && prices ? prices[code] : undefined
   const priceStr = price != null ? `$${price.toFixed(2)}/MWh` : ''
   return `<tr><td><span style="color:${point.color as string}">●</span> ${showName ? point.series.name : ''}</td><td>${formatted}${after}</td><td>${priceStr}</td></tr>`
