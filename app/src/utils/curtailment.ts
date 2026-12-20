@@ -115,9 +115,14 @@ export function curtailmentRows(
 }
 
 export const CURTAILED = 'Curtailed'
-// Drawn in a faint wind green, with its edge dashed
+// Drawn faintly in its fuel's colour, with its edge dashed. The grid's wind
+// and solar together take wind's.
 export const CURTAILED_COLOUR = fuelCodeColour('WIN')
-const CURTAILED_FILL = 'rgba(65, 117, 5, 0.3)'
+
+// The fuel colours are all written as rgb(r, g, b)
+function faint(colour: string): string {
+  return colour.replace(/^rgb\((.*)\)$/, 'rgba($1, 0.3)')
+}
 
 interface CurtailedSeriesOptions {
   // Each time's curtailment in the chart's unit, null where there's none calculated
@@ -127,6 +132,7 @@ interface CurtailedSeriesOptions {
   stacked: boolean
   stack: string | undefined
   aggregatePeriod: AggregatePeriod | null
+  colour?: string
 }
 
 // The curtailment's series, put before the generation's so it's charted on
@@ -137,14 +143,16 @@ export function curtailedSeries({
   stacked,
   stack,
   aggregatePeriod,
+  colour = CURTAILED_COLOUR,
 }: CurtailedSeriesOptions): Highcharts.SeriesOptionsType {
+  const fill = faint(colour)
   return {
     type,
     id: 'curtailed',
     name: CURTAILED,
-    color: type === 'column' ? CURTAILED_FILL : CURTAILED_COLOUR,
-    fillColor: CURTAILED_FILL,
-    borderColor: CURTAILED_COLOUR,
+    color: type === 'column' ? fill : colour,
+    fillColor: fill,
+    borderColor: colour,
     dashStyle: 'ShortDash',
     stacking: stacked ? 'normal' : undefined,
     stack: stacked ? stack : undefined,

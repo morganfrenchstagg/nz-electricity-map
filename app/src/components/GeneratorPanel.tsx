@@ -35,6 +35,7 @@ import { ChartMessage, NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
 import GenerationRecords from './GenerationRecords'
 import { isCharging } from '../utils/generators'
+import { fuelCodeColour } from '../utils/colours'
 import { useCurtailment } from '../hooks/useCurtailment'
 import {
   curtailedSeries,
@@ -368,6 +369,12 @@ export default function GeneratorPanel({
     [allCodes, findUnit],
   )
   const curtailedCharted = viewMode === 'generation' && !proportion && curtailableCodes.size > 0
+  // In the fuel's colour, a station's units all being wind or all solar
+  const curtailedColour = useMemo(() => {
+    const [code] = curtailableCodes
+    const unit = code === undefined ? null : findUnit(code)
+    return unit === null ? CURTAILED_COLOUR : fuelCodeColour(unit.fuelCode)
+  }, [curtailableCodes, findUnit])
   const curtailmentRequest = useMemo(
     () =>
       curtailedCharted && curtailedShown && chartData
@@ -515,6 +522,7 @@ export default function GeneratorPanel({
               stacked,
               stack: isAggregate ? undefined : 'pos',
               aggregatePeriod,
+              colour: curtailedColour,
             }),
           ]
         : [],
@@ -627,6 +635,7 @@ export default function GeneratorPanel({
     prior,
     priorChartData,
     shownCurtailed,
+    curtailedColour,
     curtailableCodes,
   ])
   const chartOptions = chart?.options ?? null
@@ -915,7 +924,7 @@ export default function GeneratorPanel({
                 ? [
                     <SeriesButton
                       key="curtailed"
-                      colour={CURTAILED_COLOUR}
+                      colour={curtailedColour}
                       active={curtailedShown}
                       onClick={() =>
                         onChartSettingsChange({ ...chartSettings, curtailed: curtailedShown ? 'hidden' : 'shown' })
