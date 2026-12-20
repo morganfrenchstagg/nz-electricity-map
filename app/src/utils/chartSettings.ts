@@ -54,6 +54,17 @@ export const CHART_SETTINGS = {
       { value: 'combined', label: 'Combined' },
     ],
   },
+  // Wind and solar's curtailment stacked over their generation, picked with
+  // the Curtailed series button rather than from the menu
+  curtailed: {
+    label: 'Curtailed',
+    param: 'curtailed',
+    checkbox: true,
+    options: [
+      { value: 'hidden', label: 'Hidden' },
+      { value: 'shown', label: 'Shown' },
+    ],
+  },
 } as const satisfies Record<string, ChartSettingDefinition>
 
 export type ChartSettingKey = keyof typeof CHART_SETTINGS

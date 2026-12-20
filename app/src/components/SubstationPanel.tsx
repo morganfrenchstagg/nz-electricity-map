@@ -23,7 +23,7 @@ import {
   unitOfCode,
 } from '../utils/chart'
 import type { ChartData } from '../utils/chart'
-import { nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
+import { codeOf, nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
 import { DISTRIBUTED_SOLAR_FUEL_CODE, fuelCodeColour, fuelCodeLabel, fuelColour, voltageColour } from '../utils/colours'
 import {
   distributedSolarAt,
@@ -457,7 +457,7 @@ export default function SubstationPanel({
         const row = (p: Highcharts.Point) => tooltipRow(p, context)
 
         // Buses on top, then generators below a heading
-        const isGenerator = (p: Highcharts.Point) => isGeneratorCode(chartData.codes[p.series.index] ?? '')
+        const isGenerator = (p: Highcharts.Point) => isGeneratorCode(codeOf(p, chartData.codes) ?? '')
         const genPoints = points.filter(isGenerator)
         let rows = points
           .filter((p) => !isGenerator(p))

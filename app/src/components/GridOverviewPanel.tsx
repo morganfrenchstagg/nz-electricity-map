@@ -67,6 +67,15 @@ import Panel, { PanelToolbar } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
 import { formatRenewablePercent, pointsChange, renewableChartOptions, renewableShares } from '../utils/renewables'
+import { useCurtailment } from '../hooks/useCurtailment'
+import {
+  CURTAILED,
+  CURTAILED_COLOUR,
+  curtailedSeries,
+  curtailmentRequestOf,
+  curtailmentRows,
+  isCurtailable,
+} from '../utils/curtailment'
 
 type Island = 'all' | 'NI' | 'SI'
 
@@ -551,11 +560,50 @@ export default function GridOverviewPanel({
   // Stacked, the fuels are charted as their totals or, as proportions, as their
   // shares of the total generation (the tooltip's), which add up to 100%
   const { chartType } = chartSettings
+  // Kept in the link, so it carries over to a generator's panel
+  const curtailedShown = chartSettings.curtailed === 'shown'
   const stacked = chartType !== 'line'
   const proportion = chartType === 'proportion'
   // The island's demand is charted over its generation, but not as a share of it
   const demandCharted = demand !== null && !proportion
   const shownDemand = demandCharted && demandShown ? demand : null
+
+  // The wind and solar units on the island shown, by node
+  const curtailableNodes = useMemo(
+    () =>
+      new Set(
+        generators
+          .filter((gen) => island === 'all' || gen.island === island)
+          .flatMap((gen) => gen.units.filter(isCurtailable).map((unit) => unit.node)),
+      ),
+    [generators, island],
+  )
+
+  // How much more wind and solar could have generated than they were
+  // dispatched to, charted over the generation, though not as a share of it.
+  // Fetched only while it's shown.
+  const curtailedCharted = view === 'generation' && !proportion
+  const curtailmentRequest = useMemo(
+    () =>
+      curtailedCharted && curtailedShown && visible && data
+        ? curtailmentRequestOf(
+            data.data.map((row) => row[0] as string),
+            aggregatePeriod,
+            todayNZ(),
+          )
+        : null,
+    [curtailedCharted, curtailedShown, visible, data, aggregatePeriod],
+  )
+  const { curtailment, loading: curtailmentLoading } = useCurtailment(curtailmentRequest)
+  // The total curtailed at each of the data's rows, null where it isn't calculated
+  const shownCurtailed = useMemo(() => {
+    if (!curtailmentRequest || !curtailment || !data) return null
+    return curtailmentRows(
+      data.data.map((row) => row[0] as string),
+      curtailment,
+      (node) => curtailableNodes.has(node),
+    )
+  }, [curtailmentRequest, curtailment, data, curtailableNodes])
 
   // The chart, and the unit its values are in, for its CSV
   const generationChart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
@@ -606,9 +654,10 @@ export default function GridOverviewPanel({
         : null
     // How far the chart reaches from zero. The demand is within the stack, but
     // reaches past the fuels' lines.
+    // The curtailment's stacked on top of the fuels, or its own line.
     const reach = (shownDemand ?? []).reduce(
       (max: number, value) => Math.max(max, value ?? 0),
-      chartReach(fuelTotals, stacked),
+      chartReach(shownCurtailed ? fuelTotals.map((totals, r) => [...totals, shownCurtailed[r]]) : fuelTotals, stacked),
     )
     // Aggregate totals are MWh, charted in GWh unless the columns stay small
     const unit = isAggregate ? energyUnit(reach) : MW_UNIT
@@ -662,6 +711,23 @@ export default function GridOverviewPanel({
         animation: false,
       }
     })
+
+    // On top of the stack, as the first series is
+    if (shownCurtailed) {
+      const points: [number, number | null][] = data.data.map((row, r) => {
+        const value = shownCurtailed[r]
+        return [nzLocalMs(row[0] as string), value === null ? null : value / unit.size]
+      })
+      series.unshift(
+        curtailedSeries({
+          points,
+          type: !stacked ? 'line' : columns ? 'column' : 'area',
+          stacked,
+          stack: isAggregate ? undefined : 'negative',
+          aggregatePeriod,
+        }),
+      )
+    }
 
     if (shownDemand) {
       series.push(
@@ -755,6 +821,9 @@ export default function GridOverviewPanel({
             ? 'Generation from each fuel, stacked'
             : 'Generation from each fuel') +
           (shownDemand ? ", with the island's demand, its generation plus imports less exports, as a line" : '') +
+          (shownCurtailed
+            ? ', and how much more wind and solar could have generated than they were dispatched to'
+            : '') +
           priorDescription(aligned && !proportion ? (prior?.period ?? null) : null),
         aggregatePeriod,
         proportion ? PERCENT_UNIT : unit,
@@ -821,20 +890,23 @@ export default function GridOverviewPanel({
             const before = pr === undefined || !priorFuelTotal ? null : priorFuelTotal(fuel, pr)
             return before === null ? null : before / unit.size
           }
+          // By the series' id, as the curtailment's isn't a fuel
           const fuelPoints = points.flatMap((p) =>
-            shownFuelsOf(shownFuels[p.series.index]).flatMap((fuel) => {
-              const total = r === undefined ? null : fuelTotal(fuel, r)
-              return total === null || (fuel === DISTRIBUTED_SOLAR_FUEL_CODE && noSolarEstimateMs.has(x))
-                ? []
-                : [
-                    {
-                      name: fuelLabel(fuel, island),
-                      colour: fuelCodeColour(fuel),
-                      y: total / unit.size,
-                      before: beforeOf(fuel),
-                    },
-                  ]
-            }),
+            shownFuels.includes(String(p.series.options.id))
+              ? shownFuelsOf(String(p.series.options.id)).flatMap((fuel) => {
+                  const total = r === undefined ? null : fuelTotal(fuel, r)
+                  return total === null || (fuel === DISTRIBUTED_SOLAR_FUEL_CODE && noSolarEstimateMs.has(x))
+                    ? []
+                    : [
+                        {
+                          name: fuelLabel(fuel, island),
+                          colour: fuelCodeColour(fuel),
+                          y: total / unit.size,
+                          before: beforeOf(fuel),
+                        },
+                      ]
+                })
+              : [],
           )
           // The total is what's stacked above zero: the generation, and in an
           // island's views whatever the HVDC brings in. What's below it, a
@@ -942,6 +1014,7 @@ export default function GridOverviewPanel({
           const inUnit = (value: number | null | undefined) => (value == null ? null : value / unit.size)
           const demandNow = inUnit(r === undefined ? null : shownDemand?.[r])
           const demandBefore = inUnit(pr === undefined ? null : priorDemand?.[pr])
+          const curtailedNow = inUnit(r === undefined ? null : shownCurtailed?.[r])
           const renewableNow = r === undefined ? null : shares[r].percent
           const renewableBefore = pr === undefined || !priorShares ? null : priorShares[pr].percent
           const summary =
@@ -964,7 +1037,8 @@ export default function GridOverviewPanel({
                   'Renewable',
                   formatRenewablePercent(renewableNow),
                   renewableBefore === null ? null : pointsChange(renewableNow, renewableBefore, 0, '%'),
-                ))
+                )) +
+            (curtailedNow === null ? '' : summaryRow(CURTAILED, formatValue(curtailedNow), null))
           // Kept to one line a row, as the longer labels would otherwise wrap the table on a narrow panel
           return `${heading}<table style="white-space:nowrap">${header}${rows}${summary}</table>${priceRow}`
         },
@@ -994,6 +1068,7 @@ export default function GridOverviewPanel({
     hvdc,
     distributedSolar,
     shownDemand,
+    shownCurtailed,
     stacked,
     proportion,
     prior,
@@ -1106,7 +1181,7 @@ export default function GridOverviewPanel({
           onCompareChange={onCompareChange}
           compact={compactToolbar}
           lastUpdated={lastUpdated}
-          loading={dataLoading || waitingForSolar || priorLoading}
+          loading={dataLoading || waitingForSolar || priorLoading || curtailmentLoading}
           error={dataError}
           priorError={priorError}
           empty={!data}
@@ -1137,8 +1212,8 @@ export default function GridOverviewPanel({
       {view === 'generation' && fuels.length > 0 && (
         <div className="section">
           <SeriesButtonRow
-            lead={
-              demandCharted
+            lead={[
+              ...(demandCharted
                 ? [
                     <SeriesButton
                       key="demand"
@@ -1149,10 +1224,24 @@ export default function GridOverviewPanel({
                     >
                       {DEMAND}
                     </SeriesButton>,
-                    <div key="divider" className="divider" />,
                   ]
-                : []
-            }
+                : []),
+              ...(curtailedCharted
+                ? [
+                    <SeriesButton
+                      key="curtailed"
+                      colour={CURTAILED_COLOUR}
+                      active={curtailedShown}
+                      onClick={() =>
+                        onChartSettingsChange({ ...chartSettings, curtailed: curtailedShown ? 'hidden' : 'shown' })
+                      }
+                    >
+                      {CURTAILED}
+                    </SeriesButton>,
+                  ]
+                : []),
+              ...(demandCharted || curtailedCharted ? [<div key="divider" className="divider" />] : []),
+            ]}
             items={seriesFuels.map((fuel) => (
               <SeriesButton
                 key={fuel}
