@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CurtailmentDay, CurtailmentRange } from '../api'
-import { curtailmentRequestOf, curtailmentRows, rangeChunks } from './curtailment'
+import { curtailmentRequestOf, curtailmentRows, onlyWhereCurtailed, rangeChunks } from './curtailment'
 
 // The units on the island shown: a wind farm and a solar farm, not SI1
 const include = (node: string) => node === 'WND1 W0' || node === 'SOL1 S0'
@@ -101,5 +101,28 @@ describe('curtailmentRows', () => {
     expect(
       curtailmentRows(['2022-01-01', '2023-01-01', '2024-01-01'], { kind: 'range', ranges: [range] }, include),
     ).toEqual([null, 4, 6])
+  })
+})
+
+describe('onlyWhereCurtailed', () => {
+  it('keeps curtailment and the zeros either side of it, and leaves the rest out', () => {
+    const points: [number, number | null][] = [
+      [1, 0],
+      [2, 0],
+      [3, 5],
+      [4, 7],
+      [5, 0],
+      [6, 0],
+      [7, null],
+    ]
+    expect(onlyWhereCurtailed(points)).toEqual([
+      [1, null],
+      [2, 0],
+      [3, 5],
+      [4, 7],
+      [5, 0],
+      [6, null],
+      [7, null],
+    ])
   })
 })
