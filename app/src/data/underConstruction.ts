@@ -229,5 +229,19 @@ export const underConstruction: UnderConstructionNode[] = [
             "long": 172.28348218402581
         },
         "link": "https://www.genesisenergy.co.nz/about/news/genesis-gives-green-light-to-125-million-leeston-solar-farm"
+    },
+    {
+        "name": "Somerton",
+        "fuel": "Solar",
+        "operator": "Anza Power",
+        "status": "Early Works",
+        "capacityMWp": 42,
+        "yearlyGenerationGWh": 65,
+        "openBy": "2028-03-31",
+        "location": {
+            "lat": -43.7621,
+            "long": 171.9446
+        },
+        "link": "https://www.odt.co.nz/canterbury/mid-canterbury/somerton-farmer-branches-out-as-solar-farm-takes-root-f2aw4if9"
     }
 ]
