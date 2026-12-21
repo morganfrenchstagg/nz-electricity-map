@@ -1,5 +1,8 @@
 import type Highcharts from 'highcharts'
+import { aggregatePeriodOf, aggregateWindow } from '../hooks/useAggregates'
 import type { AggregatePeriod } from '../hooks/useAggregates'
+import { datesBetween, isAggregateMode, periodOf } from '../hooks/useDispatchData'
+import type { DateMode } from '../hooks/useDispatchData'
 import { columnFillEvents, withGaps } from './chart'
 import { fuelCodeColour, fuelCodeLabel } from './colours'
 import type { CurtailmentDay, CurtailmentRange } from '../api'
@@ -34,7 +37,9 @@ export type CurtailmentRequest =
 // The curtailment a chart's times need (NZ times, or on the aggregate views
 // each period's first day): its days, or totals from its first period on, by
 // day for daily and weekly totals and by month for the rest. Null when it's
-// all before there's any.
+// all before there's any, or all today: a day's curtailment is only calculated
+// once EMI publishes its dispatch and offers, a day or two after, so today's
+// is never there and isn't asked for.
 export function curtailmentRequestOf(
   times: string[],
   aggregatePeriod: AggregatePeriod | null,
@@ -42,14 +47,24 @@ export function curtailmentRequestOf(
 ): CurtailmentRequest | null {
   const dates = times.map((time) => time.slice(0, 10))
   if (aggregatePeriod === null) {
-    const days = [...new Set(dates)].filter((date) => date >= CURTAILMENT_START)
+    const days = [...new Set(dates)].filter((date) => date >= CURTAILMENT_START && date < today)
     return days.length > 0 ? { kind: 'days', dates: days } : null
   }
   if (dates.length === 0) return null
   const from = dates[0] < CURTAILMENT_START ? CURTAILMENT_START : dates[0]
-  if (from > today) return null
+  if (from >= today) return null
   const resolution = aggregatePeriod === 'daily' || aggregatePeriod === 'weekly' ? 'daily' : 'monthly'
   return { kind: 'range', from, to: today, resolution }
+}
+
+// The curtailment a view needs, worked out from the view alone, so it's
+// fetched alongside the view's data rather than once the data's arrived: a
+// dispatch view's days, or an aggregate view's totals from the first day it charts
+export function curtailmentRequestOfMode(mode: DateMode, today: string): CurtailmentRequest | null {
+  if (isAggregateMode(mode)) return curtailmentRequestOf([aggregateWindow(mode).from], aggregatePeriodOf(mode), today)
+  const { from, to } = periodOf(mode)
+  const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+  return curtailmentRequestOf(datesBetween(isoDate(from), isoDate(to)), null, today)
 }
 
 // A range split into spans the API takes in one request each

@@ -262,7 +262,10 @@ export default function App() {
         }}
         visible={!selectedNode && gridPanelVisible}
         recentData={recentData}
-        loading={loading}
+        // Loading until the data's the view's, as the hook only says it's
+        // loading once its effect runs, a render after the view changes. Until
+        // then the last view's data would be charted with this view's estimate.
+        loading={loading || (!error && loadedFor !== dateMode)}
         error={error}
         missingDays={missingDays}
         panelWidth={effectivePanelWidth}
