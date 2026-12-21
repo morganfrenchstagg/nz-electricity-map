@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { RecentData } from '../types'
 import { isAggregateMode, mergeData } from './useDispatchData'
-import type { AggregateMode, DateMode } from './useDispatchData'
-import { fetchAggregates } from '../api'
+import type { AggregateMode, AllAggregation, DateMode } from './useDispatchData'
+import { fetchAggregates, fetchQuarterlyGeneration } from '../api'
+import type { QuarterlyGeneration } from '../api'
+import { DISTRIBUTED_SOLAR_FUEL_CODE, fuelCodeOf } from '../utils/colours'
 import { nzLocalMs, todayNZ } from '../utils/time'
 
 export const NINETY_DAY_RANGE_WEEKS = 13
@@ -85,7 +87,7 @@ function monthWindow(months: number): { from: string; to: string } {
 // January, April, July or October
 export function quarterStart(date: string): string {
   const month = Number(date.slice(5, 7))
-  return `${date.slice(0, 4)}-${String(month - (month - 1) % 3).padStart(2, '0')}-01`
+  return `${date.slice(0, 4)}-${String(month - ((month - 1) % 3)).padStart(2, '0')}-01`
 }
 
 // Every NZ month of data, ending with this one. Monthly rows are keyed by the
@@ -131,46 +133,159 @@ function monthlyYearsBetween(from: string, to: string): string[] {
   return years
 }
 
-// The dates an aggregate view's chart covers, and the aggregate files (see
-// fetchAggregates) holding them.
-export function aggregateWindow(mode: AggregateMode): { from: string; to: string; paths: string[] } {
+// How far back a view's earlier period is (see utils/compare): whole days for
+// the 5-minute views and the daily and weekly totals, or whole months
+export type Shift = { days: number } | { months: number }
+
+// A "YYYY-MM-DD" date `shift` earlier, or later with `sign` 1
+function shiftDate(date: string, shift: Shift, sign: 1 | -1 = -1): string {
+  const ms = Date.parse(`${date}T00:00:00Z`)
+  if ('days' in shift) return isoDate(ms + sign * shift.days * DAY_MS)
+  const d = new Date(ms)
+  d.setUTCMonth(d.getUTCMonth() + sign * shift.months)
+  return isoDate(d.getTime())
+}
+
+// The dates an aggregate view's chart covers, before any shift
+function viewWindow(mode: AggregateMode): { from: string; to: string } {
   if (mode.kind === 'last90' || mode.kind === 'lastYear') {
-    const { from, to } = weekWindow(mode.kind === 'last90' ? NINETY_DAY_RANGE_WEEKS : WEEKLY_RANGE_WEEKS)
+    const weeks = weekWindow(mode.kind === 'last90' ? NINETY_DAY_RANGE_WEEKS : WEEKLY_RANGE_WEEKS)
     // Daily totals cover the same weeks, by day, to today
-    if (mode.aggregation === 'daily') return { from, to: todayNZ(), paths: monthsBetween(from, todayNZ()) }
-    return { from, to, paths: weeklyYearsBetween(from, to) }
+    return mode.aggregation === 'daily' ? { from: weeks.from, to: todayNZ() } : weeks
   }
   if (mode.kind === '5y') {
-    const { from, to } = monthWindow(MONTHLY_RANGE_MONTHS)
-    if (mode.aggregation === 'weekly') {
-      // Weekly totals cover the same months, by the weeks starting in them
-      const weeks = { from: firstMondayFrom(from), to: isoDate(thisMonday()) }
-      return { ...weeks, paths: weeklyYearsBetween(weeks.from, weeks.to) }
-    }
-    return { from, to, paths: monthlyYearsBetween(from, to) }
+    const months = monthWindow(MONTHLY_RANGE_MONTHS)
+    // Weekly totals cover the same months, by the weeks starting in them
+    return mode.aggregation === 'weekly' ? { from: firstMondayFrom(months.from), to: isoDate(thisMonday()) } : months
   }
-  if (mode.aggregation === 'annual') {
+  if (mode.aggregation === 'annual') return yearWindow()
+  return mode.aggregation === 'monthly' ? allMonthsWindow() : quarterWindow()
+}
+
+// The dates an aggregate view's chart covers, `shift` earlier when it's the
+// period compared with, and the aggregate files (see fetchAggregates) holding them.
+export function aggregateWindow(mode: AggregateMode, shift?: Shift): { from: string; to: string; paths: string[] } {
+  const window = viewWindow(mode)
+  const { from, to } = shift ? { from: shiftDate(window.from, shift), to: shiftDate(window.to, shift) } : window
+  switch (mode.aggregation) {
+    case 'daily':
+      return { from, to, paths: monthsBetween(from, to) }
+    case 'weekly':
+      return { from, to, paths: weeklyYearsBetween(from, to) }
     // Every year's totals are in the one file
-    return { ...yearWindow(), paths: ['annual'] }
+    case 'annual':
+      return { from, to, paths: ['annual'] }
+    // Months come from each year's monthly totals, and so do quarters, as there's
+    // no quarterly API (see sumQuarters). Years with no data yet 404, and are
+    // fetched as empty (see fetchAggregates).
+    default:
+      return { from, to, paths: monthlyYearsBetween(from, to) }
   }
-  // Months come from each year's monthly totals, and so do quarters, as there's
-  // no quarterly API (see sumQuarters). Years with no data yet 404, and are
-  // fetched as empty (see fetchAggregates).
-  const { from, to } = mode.aggregation === 'monthly' ? allMonthsWindow() : quarterWindow()
-  return { from, to, paths: monthlyYearsBetween(from, to) }
+}
+
+// Rows, in order, summed into a row for each longer period, keyed by the
+// period's first day (`startOf` a row's). A period missing rows sums the ones it has.
+function sumPeriods(rows: (string | number)[][], startOf: (date: string) => string): (string | number)[][] {
+  const periods: (string | number)[][] = []
+  for (const [date, ...values] of rows) {
+    const start = startOf(date as string)
+    const period = periods[periods.length - 1]
+    if (period?.[0] === start)
+      values.forEach((v, i) => {
+        period[i + 1] = (period[i + 1] as number) + (v as number)
+      })
+    else periods.push([start, ...values])
+  }
+  return periods
 }
 
 // Monthly rows, in order, summed into a row for each calendar quarter, keyed
 // by the quarter's first day. A quarter missing months sums the ones it has.
 export function sumQuarters(rows: (string | number)[][]): (string | number)[][] {
-  const quarters: (string | number)[][] = []
-  for (const [date, ...values] of rows) {
-    const start = quarterStart(date as string)
-    const quarter = quarters[quarters.length - 1]
-    if (quarter?.[0] === start) values.forEach((v, i) => { quarter[i + 1] = (quarter[i + 1] as number) + (v as number) })
-    else quarters.push([start, ...values])
-  }
-  return quarters
+  return sumPeriods(rows, quarterStart)
+}
+
+// GridOverviewPanel's All view charts New Zealand's generation by fuel from
+// 1974 (see fetchQuarterlyGeneration), which only comes by quarter, so it has
+// no monthly totals.
+export const NATIONAL_FIRST_YEAR = '1974'
+export type NationalAggregation = Exclude<AllAggregation, 'monthly'>
+
+// New Zealand had no grid-scale solar before 2016, so the national totals'
+// solar before then is embedded solar (MBIE's), charted as such. The estimate
+// of embedded solar (see utils/distributedSolar) takes over from July 2015.
+const EMBEDDED_SOLAR_UNTIL = '2016-01-01'
+
+// A national total's fuel code in the quarter starting on `date`
+function nationalFuelCode(fuel: string, date: string): string {
+  const code = fuelCodeOf(fuel)
+  return code === 'SOL' && date < EMBEDDED_SOLAR_UNTIL ? DISTRIBUTED_SOLAR_FUEL_CODE : code
+}
+
+// The national quarterly totals shaped like dispatch data, with a column for
+// each fuel code instead of each node (the fuels with the same code summed), by
+// quarter or summed into years, each timestamped at local midnight at its start.
+// The current quarter and year are the ones so far.
+export function nationalRows(generation: QuarterlyGeneration, aggregation: NationalAggregation): RecentData {
+  const codes = generation.data.map(([date]) => generation.series.map((fuel) => nationalFuelCode(fuel, date)))
+  const series = [...new Set(codes.flat())]
+  const quarters = generation.data.map(([date, ...values], q) => {
+    const row: (string | number)[] = [date, ...series.map(() => 0)]
+    values.forEach((v, i) => {
+      const column = series.indexOf(codes[q][i]) + 1 // +1: col 0 is the date
+      row[column] = (row[column] as number) + v
+    })
+    return row
+  })
+  const rows = aggregation === 'annual' ? sumPeriods(quarters, (date) => `${date.slice(0, 4)}-01-01`) : quarters
+  return { series, data: rows.map(([date, ...values]) => [`${date}T00:00:00`, ...values]), pricing: [] }
+}
+
+/**
+ * New Zealand's generation by fuel since 1974, by quarter or year (see
+ * nationalRows), for GridOverviewPanel's All view. Null to skip fetching.
+ */
+export function useNationalGeneration(aggregation: NationalAggregation | null): {
+  aggregateData: RecentData | null
+  loading: boolean
+  error: string | null
+} {
+  const [generation, setGeneration] = useState<QuarterlyGeneration | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const enabled = aggregation !== null
+
+  // One file has both views' totals, so switching between them doesn't fetch it
+  // again. Fetched again once it's expired (see cachedJson) when it's next enabled.
+  useEffect(() => {
+    if (!enabled) {
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    fetchQuarterlyGeneration()
+      .then((g) => {
+        if (cancelled) return
+        setGeneration(g)
+        setLoading(false)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setError(err instanceof Error ? err.message : 'Unknown error')
+        setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
+
+  const aggregateData = useMemo(
+    () => (generation && aggregation ? nationalRows(generation, aggregation) : null),
+    [generation, aggregation],
+  )
+  return { aggregateData, loading, error }
 }
 
 /**
@@ -179,9 +294,9 @@ export function sumQuarters(rows: (string | number)[][]): (string | number)[][] 
  * can be summed; dispatch pricing can't, so this is only for aggregates.
  */
 export function foldMovedNodes(data: RecentData, movedNodes: Record<string, string>): RecentData {
-  if (!data.series.some(s => s in movedNodes)) return data
+  if (!data.series.some((s) => s in movedNodes)) return data
   const series: string[] = []
-  const columnOf = data.series.map(s => {
+  const columnOf = data.series.map((s) => {
     const target = movedNodes[s] ?? s
     if (!series.includes(target)) series.push(target)
     return series.indexOf(target) + 1 // +1: col 0 is the timestamp
@@ -190,7 +305,9 @@ export function foldMovedNodes(data: RecentData, movedNodes: Record<string, stri
     series,
     data: data.data.map(([time, ...values]) => {
       const row: (string | number)[] = [time, ...series.map(() => 0)]
-      values.forEach((v, i) => { row[columnOf[i]] = (row[columnOf[i]] as number) + (v as number) })
+      values.forEach((v, i) => {
+        row[columnOf[i]] = (row[columnOf[i]] as number) + (v as number)
+      })
       return row
     }),
     pricing: [],
@@ -205,16 +322,21 @@ export function foldMovedNodes(data: RecentData, movedNodes: Record<string, stri
  * midnight at the start of each day/week/month/quarter/year, so they can go
  * through the same chart helpers. The HVDC's totals each way come with them as
  * `hvdc`, timestamped the same. Pass 'all' for every node, or null to skip
- * fetching.
+ * fetching. `shift` fetches the same view's window that much earlier, the
+ * period it's compared with (see utils/compare).
  */
-export function useAggregates(nodes: string[] | 'all' | null, mode: AggregateMode | null): {
+export function useAggregates(
+  nodes: string[] | 'all' | null,
+  mode: AggregateMode | null,
+  shift?: Shift,
+): {
   aggregateData: RecentData | null
   loading: boolean
   error: string | null
 } {
   // A new dateMode object for the same view (e.g. its button clicked again)
   // doesn't fetch it again
-  const modeKey = mode && JSON.stringify(mode)
+  const modeKey = mode && JSON.stringify([mode, shift ?? null])
   // Tagged with its view so a switch between e.g. 90d and 1y doesn't briefly
   // chart one view's rows formatted as the other while the new ones load.
   const [result, setResult] = useState<{ modeKey: string; data: RecentData } | null>(null)
@@ -223,21 +345,25 @@ export function useAggregates(nodes: string[] | 'all' | null, mode: AggregateMod
   const nodesKey = nodes === 'all' ? '' : nodes && nodes.length > 0 ? nodes.join(',') : null
 
   useEffect(() => {
-    if (nodesKey === null || !mode || !modeKey) { setLoading(false); return }
+    if (nodesKey === null || !mode || !modeKey) {
+      setLoading(false)
+      return
+    }
     let cancelled = false
     setLoading(true)
     setError(null)
 
-    const { from, to, paths } = aggregateWindow(mode)
+    const { from, to, paths } = aggregateWindow(mode, shift)
     // A file's rows over the window, by quarter where they're summed from months,
     // each timestamped at local midnight
-    const windowRows = (rows: (string | number)[][]) => (aggregatePeriodOf(mode) === 'quarterly' ? sumQuarters(rows) : rows)
-      .filter(row => (row[0] as string) >= from && (row[0] as string) <= to)
-      .map(([date, ...values]) => [`${date}T00:00:00`, ...values])
-    Promise.all(paths.map(p => fetchAggregates(p, nodesKey)))
-      .then(responses => {
+    const windowRows = (rows: (string | number)[][]) =>
+      (aggregatePeriodOf(mode) === 'quarterly' ? sumQuarters(rows) : rows)
+        .filter((row) => (row[0] as string) >= from && (row[0] as string) <= to)
+        .map(([date, ...values]) => [`${date}T00:00:00`, ...values])
+    Promise.all(paths.map((p) => fetchAggregates(p, nodesKey)))
+      .then((responses) => {
         if (cancelled) return
-        const merged = mergeData(responses.map(r => ({ ...r, pricing: [] })))
+        const merged = mergeData(responses.map((r) => ({ ...r, pricing: [] })))
         setResult({
           modeKey,
           data: {
@@ -245,7 +371,9 @@ export function useAggregates(nodes: string[] | 'all' | null, mode: AggregateMod
             data: windowRows(merged.data),
             pricing: [],
             // The HVDC's totals are all numbers
-            ...(merged.hvdc && { hvdc: { series: merged.hvdc.series, data: windowRows(merged.hvdc.data as (string | number)[][]) } }),
+            ...(merged.hvdc && {
+              hvdc: { series: merged.hvdc.series, data: windowRows(merged.hvdc.data as (string | number)[][]) },
+            }),
           },
         })
         setLoading(false)
@@ -256,8 +384,10 @@ export function useAggregates(nodes: string[] | 'all' | null, mode: AggregateMod
         setLoading(false)
       })
 
-    return () => { cancelled = true }
-  }, [nodesKey, modeKey]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      cancelled = true
+    }
+  }, [nodesKey, modeKey]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   return { aggregateData: result?.modeKey === modeKey ? result.data : null, loading, error }
 }

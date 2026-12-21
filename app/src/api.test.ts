@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RecentData } from './types'
+import { REFETCHED_INTERVALS } from './utils/liveDay'
 
 const series = ['ATI2201 ATI0']
 
@@ -9,7 +10,8 @@ const recent = (...rows: [string, number][]): RecentData => ({
   pricing: rows.map(([ts]) => [ts, 100]),
 })
 
-let responses: RecentData[]
+// What the API answers each request with in turn: a day, or a status with no day
+let responses: (RecentData | number)[]
 let requested: URL[]
 let api: typeof import('./api')
 
@@ -18,10 +20,18 @@ beforeEach(async () => {
   vi.setSystemTime('2026-10-14T09:10:00Z') // 10:10pm NZDT, so the 22:00 interval's next one is overdue
   responses = []
   requested = []
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    requested.push(new URL(url))
-    return Response.json(responses.shift(), { headers: { 'Cache-Control': 'max-age=30' } })
-  }))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      requested.push(new URL(url))
+      const response = responses.shift()
+      return Promise.resolve(
+        typeof response === 'number'
+          ? Response.json({ message: 'No data for this date' }, { status: response })
+          : Response.json(response, { headers: { 'Cache-Control': 'max-age=30' } }),
+      )
+    }),
+  )
   // a fresh copy of the module each time, so nothing is cached from the last test
   vi.resetModules()
   api = await import('./api')
@@ -32,76 +42,153 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// fetches dispatch/recent again, once what's cached has expired
-async function refetchRecent() {
-  vi.advanceTimersByTime(60 * 1000)
-  return api.fetchDispatch('recent')
+const TODAY = '2026-10-14'
+
+// The 5-minute intervals of 14 October 2026 from `from` to `to`, as NZ times
+function intervals(from: string, to: string): string[] {
+  const times: string[] = []
+  for (let ms = Date.parse(`${TODAY}T${from}Z`); ms <= Date.parse(`${TODAY}T${to}Z`); ms += 5 * 60 * 1000) {
+    times.push(new Date(ms).toISOString().slice(0, 19))
+  }
+  return times
 }
 
-describe('fetchDispatch("recent")', () => {
-  it('fetches every interval to begin with', async () => {
+// fetches a day again, once what's cached has expired
+async function refetch(day = TODAY) {
+  vi.advanceTimersByTime(60 * 1000)
+  return api.fetchDispatch(day)
+}
+
+describe("fetchDispatch(today's date)", () => {
+  it('fetches the whole day to begin with', async () => {
     responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
 
-    expect(await api.fetchDispatch('recent')).toEqual(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
-    expect(requested[0].pathname).toBe('/v1/dispatch/recent')
+    expect(await api.fetchDispatch(TODAY)).toEqual(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
+    expect(requested[0].pathname).toBe('/v1/dispatch/2026-10-14')
     expect(requested[0].search).toBe('')
   })
 
-  it('then only fetches the newest intervals held again, and any new ones, and adds them on', async () => {
-    responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
-    await api.fetchDispatch('recent')
+  it(`then fetches the intervals after the time of the one ${REFETCHED_INTERVALS} from the newest, and adds them on`, async () => {
+    const held = intervals('21:00:00', '22:00:00').map((ts): [string, number] => [ts, 50])
+    responses.push(recent(...held))
+    await api.fetchDispatch(TODAY)
 
-    responses.push(recent(['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]))
-    const updated = await refetchRecent()
+    const since = held[held.length - 1 - REFETCHED_INTERVALS][0]
+    const newer = held.filter(([ts]) => ts > since)
+    responses.push(recent(...newer, ['2026-10-14T22:05:00', 52]))
+    const updated = await refetch()
 
-    expect(requested[1].searchParams.get('since')).toBe('2026-10-14T21:55:00')
-    expect(updated).toEqual(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]))
-    expect(api.peekDispatch('recent')).toBe(updated)
-  })
-
-  it('takes the values the API now has for an interval already held', async () => {
-    responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', -650]))
-    await api.fetchDispatch('recent')
-
-    responses.push(recent(['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]))
-
-    expect(await refetchRecent()).toEqual(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50], ['2026-10-14T22:05:00', 52]))
+    expect(since).toBe('2026-10-14T21:30:00')
+    expect(requested[1].pathname).toBe('/v1/dispatch/2026-10-14')
+    expect(requested[1].searchParams.get('since')).toBe('21:30:00')
+    expect(updated).toEqual(recent(...held, ['2026-10-14T22:05:00', 52]))
+    expect(api.peekDispatch(TODAY)).toBe(updated)
   })
 
   it('keeps the same data when nothing new has arrived', async () => {
     responses.push(recent(['2026-10-14T22:00:00', 50]))
-    const first = await api.fetchDispatch('recent')
+    const first = await api.fetchDispatch(TODAY)
 
     responses.push(recent())
-    expect(await refetchRecent()).toBe(first)
+    expect(await refetch()).toBe(first)
   })
 
-  it('fetches every interval again when the nodes have changed', async () => {
-    responses.push(recent(['2026-10-14T22:00:00', 50]))
-    await api.fetchDispatch('recent')
+  it('fetches the whole day again when its nodes have changed', async () => {
+    responses.push(recent(['2026-10-14T21:55:00', 48], ['2026-10-14T22:00:00', 50]))
+    await api.fetchDispatch(TODAY)
 
     const reorganised = {
-      series: ['ARI1101 ARI0', ...series],
-      data: [['2026-10-14T22:00:00', 0, 50], ['2026-10-14T22:05:00', 5, 52]],
-      pricing: [['2026-10-14T22:00:00', 0, 100], ['2026-10-14T22:05:00', 90, 100]],
+      series: [...series, 'ARI1101 ARI0'],
+      data: [
+        ['2026-10-14T21:55:00', 48, 0],
+        ['2026-10-14T22:00:00', 50, 0],
+        ['2026-10-14T22:05:00', 52, 5],
+      ],
+      pricing: [
+        ['2026-10-14T21:55:00', 100, 0],
+        ['2026-10-14T22:00:00', 100, 0],
+        ['2026-10-14T22:05:00', 100, 90],
+      ],
     }
     responses.push({ ...reorganised, data: reorganised.data.slice(1), pricing: reorganised.pricing.slice(1) })
     responses.push(reorganised)
 
-    expect(await refetchRecent()).toEqual(reorganised)
-    expect(requested.map(url => url.search)).toEqual(['', '?since=2026-10-14T22%3A00%3A00', ''])
+    expect(await refetch()).toEqual(reorganised)
+    expect(requested.map((url) => url.search)).toEqual(['', '?since=21:55:00', ''])
+  })
+
+  it('is null until its first interval lands, which the API 404s for', async () => {
+    responses.push(404)
+    expect(await api.fetchDispatch(TODAY)).toBeNull()
+    expect(api.peekDispatch(TODAY)).toBeNull()
+
+    // and it's checked again a minute later, in full
+    responses.push(recent(['2026-10-14T00:00:00', 40]))
+    expect(await refetch()).toEqual(recent(['2026-10-14T00:00:00', 40]))
+    expect(requested.map((url) => url.search)).toEqual(['', ''])
+  })
+})
+
+describe("fetchDispatch(a past day's date)", () => {
+  it('fetches the whole day every time, as its max-age runs out', async () => {
+    responses.push(recent(['2026-10-13T22:00:00', 50]))
+    await api.fetchDispatch('2026-10-13')
+    responses.push(recent(['2026-10-13T22:00:00', 50], ['2026-10-13T22:05:00', 52]))
+
+    expect(await refetch('2026-10-13')).toEqual(recent(['2026-10-13T22:00:00', 50], ['2026-10-13T22:05:00', 52]))
+    expect(requested.map((url) => url.pathname + url.search)).toEqual([
+      '/v1/dispatch/2026-10-13',
+      '/v1/dispatch/2026-10-13',
+    ])
+  })
+
+  it('is null when the API has no such day, and is asked for again next time', async () => {
+    responses.push(404)
+    expect(await api.fetchDispatch('2026-10-13')).toBeNull()
+
+    responses.push(recent(['2026-10-13T22:00:00', 50]))
+    expect(await api.fetchDispatch('2026-10-13')).toEqual(recent(['2026-10-13T22:00:00', 50]))
+  })
+
+  it('is an error when the API fails, rather than a day without data', async () => {
+    responses.push(500)
+    await expect(api.fetchDispatch('2026-10-13')).rejects.toThrow('HTTP 500')
+  })
+})
+
+describe('latestDispatchDayBefore', () => {
+  it('is the newest earlier day the API has', async () => {
+    responses.push(404, recent(['2026-10-12T22:00:00', 50]))
+    expect(await api.latestDispatchDayBefore(TODAY)).toBe('2026-10-12')
+    expect(requested.map((url) => url.pathname.split('/').pop())).toEqual(['2026-10-13', '2026-10-12'])
+  })
+
+  it('crosses month ends', async () => {
+    responses.push(recent(['2026-09-30T22:00:00', 50]))
+    expect(await api.latestDispatchDayBefore('2026-10-01')).toBe('2026-09-30')
+  })
+
+  it('gives up after a week of days without data', async () => {
+    responses.push(...Array<number>(7).fill(404))
+    expect(await api.latestDispatchDayBefore(TODAY)).toBeNull()
+    expect(requested).toHaveLength(7)
   })
 })
 
 // Serves the solar API's files by path, as their results, and 404s any other
 function stubSolarApi(files: Record<string, unknown>) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    requested.push(new URL(url))
-    const path = new URL(url).pathname.slice(1)
-    return path in files
-      ? Response.json({ result: files[path] }, { headers: { 'Cache-Control': 'max-age=30' } })
-      : new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
-  }))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      requested.push(new URL(url))
+      const path = new URL(url).pathname.slice(1)
+      return Promise.resolve(
+        path in files
+          ? Response.json({ result: files[path] }, { headers: { 'Cache-Control': 'max-age=30' } })
+          : new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } }),
+      )
+    }),
+  )
 }
 
 const solarPaths = () => requested.map((url) => url.pathname)
@@ -113,9 +200,16 @@ describe('fetchSolarEnergy', () => {
   const energy = { series: [], data: [] }
 
   it('fetches the solar API’s file for the same periods as an aggregates path', async () => {
-    stubSolarApi({ 'solar-energy': coverage, 'solar-energy/daily/2026-09': energy, 'solar-energy/weekly/2026': energy, 'solar-energy/monthly/2026': energy, 'solar-energy/annual': energy })
+    stubSolarApi({
+      'solar-energy': coverage,
+      'solar-energy/daily/2026-09': energy,
+      'solar-energy/weekly/2026': energy,
+      'solar-energy/monthly/2026': energy,
+      'solar-energy/annual': energy,
+    })
 
-    for (const path of ['2026/09', '2026/weekly', '2026/monthly', 'annual']) expect(await api.fetchSolarEnergy(path)).toEqual(energy)
+    for (const path of ['2026/09', '2026/weekly', '2026/monthly', 'annual'])
+      expect(await api.fetchSolarEnergy(path)).toEqual(energy)
     expect(requested.map((url) => `${url.origin}${url.pathname}`)).toEqual([
       'https://api-solar.electricitymap.frenchsta.gg/solar-energy',
       'https://api-solar.electricitymap.frenchsta.gg/solar-energy/daily/2026-09',
@@ -128,7 +222,8 @@ describe('fetchSolarEnergy', () => {
   it('doesn’t ask for a file without any of the days the API has estimated', async () => {
     stubSolarApi({ 'solar-energy': coverage })
 
-    for (const path of ['2014/monthly', '2015/06', '2026/11', '2027/weekly', '2027/monthly']) expect(await api.fetchSolarEnergy(path)).toBeNull()
+    for (const path of ['2014/monthly', '2015/06', '2026/11', '2027/weekly', '2027/monthly'])
+      expect(await api.fetchSolarEnergy(path)).toBeNull()
     for (const path of ['2015/monthly', '2015/07', '2026/10', '2015/weekly']) await api.fetchSolarEnergy(path)
     expect(solarPaths()).toEqual([
       '/solar-energy',

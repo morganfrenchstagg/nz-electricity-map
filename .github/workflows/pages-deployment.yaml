@@ -6,6 +6,7 @@ on:
     paths:
       - 'frontend/**'
       - 'app/**'
+      - 'functions/**'
       - '.github/workflows/pages-deployment.yaml'
   # Daily, so a station added to the API's definitions gets its page (see
   # app/build/pages.ts)
@@ -36,6 +37,15 @@ jobs:
       - name: Lint
         working-directory: app
         run: npm run lint
+      - name: Check formatting
+        working-directory: app
+        run: npm run format:check
+      - name: Check duplication
+        working-directory: app
+        run: npm run cpd
+      - name: Check for unused code and dependencies
+        working-directory: app
+        run: npm run knip
       - name: Run tests
         working-directory: app
         run: npm test

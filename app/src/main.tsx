@@ -6,6 +6,8 @@ import Highcharts from 'highcharts'
 import 'highcharts/modules/accessibility'
 import './index.css'
 import App from './App.tsx'
+import FlowsPage from './components/FlowsPage'
+import { FLOWS_PATH } from './utils/stationPaths'
 import { initTheme } from './theme'
 
 initTheme()
@@ -45,7 +47,7 @@ Highcharts.setOptions({
 
 // Below that threshold the accessibility module gives every point of a series
 // without markers a hidden one of its own, for keyboard navigation. A chart
-// updated in place to more points than that (Today switched to 3d) keeps them,
+// updated in place to more points than that (Today switched to 7d) keeps them,
 // as Series.update forgets they were forced, and each one hovered stays drawn
 // from then on. Highcharts only clears them away in styled mode (#24164).
 Highcharts.addEvent(Highcharts.Series, 'afterRender', function (this: Highcharts.Series) {
@@ -54,7 +56,7 @@ Highcharts.addEvent(Highcharts.Series, 'afterRender', function (this: Highcharts
   const { markerGroup } = this as Highcharts.Series & { markerGroup?: Highcharts.SVGElement }
   for (const point of this.points ?? []) {
     // A column's graphic is the column, in the series' own group, not a marker
-    const graphic = point.graphic as (Highcharts.SVGElement & { parentGroup?: Highcharts.SVGElement }) | undefined
+    const graphic: (Highcharts.SVGElement & { parentGroup?: Highcharts.SVGElement }) | undefined = point.graphic
     if (graphic && graphic.parentGroup === markerGroup && !point.options.marker) {
       graphic.destroy()
       point.graphic = undefined
@@ -63,7 +65,5 @@ Highcharts.addEvent(Highcharts.Series, 'afterRender', function (this: Highcharts
 })
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{window.location.pathname.replace(/\/+$/, '') === FLOWS_PATH ? <FlowsPage /> : <App />}</StrictMode>,
 )

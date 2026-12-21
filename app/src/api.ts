@@ -1,6 +1,6 @@
 import type { Generator, HvdcData, RecentData, Substation } from './types'
 import { nzLocalMs, nzNowMs, todayNZ } from './utils/time'
-import { appendRecent, refetchSince } from './utils/recentDispatch'
+import { appendToDay, refetchSince } from './utils/liveDay'
 
 // Every API request belongs here. Freshness follows each response's max-age, so
 // this cache agrees with the browser's HTTP cache instead of keeping its own
@@ -9,7 +9,10 @@ import { appendRecent, refetchSince } from './utils/recentDispatch'
 const API_BASE = (import.meta.env.VITE_API_BASE || 'https://api.electricitymap.frenchsta.gg/v1').replace(/\/$/, '')
 // The distributed solar estimate comes from its own API (nz-solar-stats-api).
 // VITE_SOLAR_API_BASE points the app at another, e.g. a local `wrangler dev` (see README)
-const SOLAR_API_BASE = (import.meta.env.VITE_SOLAR_API_BASE || 'https://api-solar.electricitymap.frenchsta.gg').replace(/\/$/, '')
+const SOLAR_API_BASE = (import.meta.env.VITE_SOLAR_API_BASE || 'https://api-solar.electricitymap.frenchsta.gg').replace(
+  /\/$/,
+  '',
+)
 
 const DISPATCH_INTERVAL_MS = 5 * 60 * 1000
 const MINUTE_MS = 60 * 1000
@@ -71,9 +74,6 @@ export interface AggregateResponse {
   hvdc?: HvdcData
 }
 
-// Loaded by maplibre as a GeoJSON source rather than fetched here
-export const TRANSMISSION_LINES_URL = `${API_BASE}/transmission-lines`
-
 interface CacheOptions<T> {
   notFound?: T
   freshFor?: (value: T) => number
@@ -89,12 +89,19 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>()
 
-async function getJson<T>(path: string, notFound?: T, base = API_BASE): Promise<{ value: T; maxAgeMs: number }> {
+// `notFound` is the value for a 404, or for any of `notFoundStatuses` where an
+// endpoint answers a request for what it has nothing for with another status
+async function getJson<T>(
+  path: string,
+  notFound?: T,
+  base = API_BASE,
+  notFoundStatuses: readonly number[] = [404],
+): Promise<{ value: T; maxAgeMs: number }> {
   const res = await fetch(`${base}/${path}`)
-  if (res.status === 404 && notFound !== undefined) return { value: notFound, maxAgeMs: 0 }
+  if (notFoundStatuses.includes(res.status) && notFound !== undefined) return { value: notFound, maxAgeMs: 0 }
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const maxAge = /\bmax-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')
-  return { value: await res.json() as T, maxAgeMs: maxAge ? Number(maxAge[1]) * 1000 : 0 }
+  return { value: (await res.json()) as T, maxAgeMs: maxAge ? Number(maxAge[1]) * 1000 : 0 }
 }
 
 function cachedJson<T>(path: string, { notFound, freshFor, load }: CacheOptions<T> = {}): Promise<T> {
@@ -124,11 +131,11 @@ function lastJson<T>(path: string): T | undefined {
   return cache.get(path)?.value as T | undefined
 }
 
-// dispatch/recent is sent with a 5-second max-age, but nothing new can arrive
-// until an interval after its newest row. The API publishes each interval a
-// few minutes late, so after that it's checked again once a minute.
-function untilNextDispatch(data: RecentData): number {
-  const newest = data.data[data.data.length - 1]
+// Nothing new can arrive for today's live day until an interval after its
+// newest row. The API publishes each interval a few minutes late, so after
+// that it's checked again once a minute, as is a day with none yet.
+function untilNextDispatch(data: RecentData | null): number {
+  const newest = data?.data[data.data.length - 1]
   const due = newest ? nzLocalMs(newest[0] as string) + DISPATCH_INTERVAL_MS - nzNowMs() : 0
   return Math.max(due, MINUTE_MS)
 }
@@ -141,25 +148,56 @@ export function peekDefinitions(): DefinitionsResponse | undefined {
   return lastJson('definitions')
 }
 
-// Once the recent intervals are held, only the newest few are fetched again
-// along with any new ones, rather than all 3 days (see refetchSince). If the
-// nodes have changed it's all fetched again, as the held rows' columns no
-// longer line up (see appendRecent).
-async function loadRecentDispatch(held: RecentData | undefined): Promise<{ value: RecentData; maxAgeMs: number }> {
+// Transpower's transmission lines, as GeoJSON, which the map both draws and
+// pieces the network together from to estimate their flows (see gridNetwork)
+export function fetchTransmissionLines(): Promise<GeoJSON.FeatureCollection> {
+  return cachedJson('transmission-lines')
+}
+
+// Today's live day, which gains an interval every 5 minutes. Once some of it is
+// held, only the newest few intervals are fetched again along with any new ones
+// (see refetchSince), after their time of day, as the date is in the path. The
+// whole day is fetched with nothing held, or again when its nodes have changed,
+// as the held rows' columns no longer line up (see appendToDay).
+async function loadLiveDay(
+  day: string,
+  held: RecentData | null | undefined,
+): Promise<{ value: RecentData | null; maxAgeMs: number }> {
+  const path = `dispatch/${day}`
   const since = held && refetchSince(held)
-  if (!held || !since) return getJson('dispatch/recent')
-  const added = await getJson<RecentData>(`dispatch/recent?since=${encodeURIComponent(since)}`)
-  const value = appendRecent(held, added.value, since)
-  return value ? { ...added, value } : getJson('dispatch/recent')
+  if (!held || !since) return getJson(path, null)
+  const added = await getJson<RecentData>(`${path}?since=${since.slice(11)}`)
+  const value = appendToDay(held, added.value, since)
+  return value ? { ...added, value } : getJson(path, null)
 }
 
-// `day` is a "YYYY-MM-DD" date, or 'recent' for the rolling latest window.
-export function fetchDispatch(day: string): Promise<RecentData> {
-  return cachedJson(`dispatch/${day}`, day === 'recent' ? { freshFor: untilNextDispatch, load: loadRecentDispatch } : {})
+// `day` is a "YYYY-MM-DD" NZ date. Today's is the live dispatch so far, kept up
+// to date from its newest intervals. Every other day follows its max-age:
+// yesterday's is fetched again every few minutes while it's still live, until
+// EMI's file for it replaces it, and EMI's days are kept for a day. Null for a
+// day the API 404s, as today's does until its first interval lands, which is
+// asked for again on the next call.
+export function fetchDispatch(day: string): Promise<RecentData | null> {
+  const path = `dispatch/${day}`
+  if (day !== todayNZ()) return cachedJson<RecentData | null>(path, { notFound: null })
+  return cachedJson(path, { freshFor: untilNextDispatch, load: (held) => loadLiveDay(day, held) })
 }
 
-export function peekDispatch(day: string): RecentData | undefined {
+export function peekDispatch(day: string): RecentData | null | undefined {
   return lastJson(`dispatch/${day}`)
+}
+
+// How far back latestDispatchDayBefore looks
+const LOOKBACK_DAYS = 7
+
+// The latest day before `day` that the API has dispatch for, newest first and
+// up to a week back, or null if none of them have any
+export async function latestDispatchDayBefore(day: string): Promise<string | null> {
+  for (let back = 1; back <= LOOKBACK_DAYS; back++) {
+    const date = new Date(Date.parse(`${day}T00:00:00Z`) - back * DAY_MS).toISOString().slice(0, 10)
+    if (await fetchDispatch(date)) return date
+  }
+  return null
 }
 
 // `date` is a "YYYY-MM-DD" date, or 'latest' for the latest-available date.
@@ -171,12 +209,18 @@ export function peekOffers(date: string): OffersData | undefined {
   return lastJson(`offers/${date}`)
 }
 
-export function fetchOutages(): Promise<OutageData> {
-  return cachedJson('outages')
+// The outages going on now and over the next few days, or with `date` ("YYYY-MM-DD"),
+// those going on at any time in that NZ day, from POCP's history of them
+function outagesPath(date?: string): string {
+  return date ? `outages/${date}` : 'outages'
 }
 
-export function peekOutages(): OutageData | undefined {
-  return lastJson('outages')
+export function fetchOutages(date?: string): Promise<OutageData> {
+  return cachedJson(outagesPath(date))
+}
+
+export function peekOutages(date?: string): OutageData | undefined {
+  return lastJson(outagesPath(date))
 }
 
 // How far the solar API's estimates reach: every day from estimatedFrom to
@@ -300,4 +344,64 @@ export function fetchAggregates(path: string, nodes: string): Promise<AggregateR
   const query = nodes ? `?nodes=${encodeURIComponent(nodes)}` : ''
   // A month or year with nothing aggregated yet (e.g. on the 1st) 404s
   return cachedJson(`dispatch/aggregates/${path}${query}`, { notFound: { series: [], data: [] } })
+}
+
+// New Zealand's generation (MWh) by fuel, named as unit.fuel is, in each
+// calendar quarter since 1974: a row for each quarter, by its first day. The
+// quarters before October 1997 are MBIE's, the rest the metered data's.
+export interface QuarterlyGeneration {
+  series: string[]
+  data: [string, ...number[]][]
+}
+
+export function fetchQuarterlyGeneration(): Promise<QuarterlyGeneration> {
+  return cachedJson('dispatch/aggregates/quarterly')
+}
+
+// Why a unit was curtailed, in MWh: held at the offers it priced under the
+// nodal price, being stepped back up once the price is over them again, or
+// for some other reason, e.g. a constraint
+export interface CurtailmentEnergy {
+  price: number
+  release: number
+  other: number
+}
+
+// How much more each wind and solar unit could have generated than it was
+// dispatched to, in each 5-minute interval of an NZ day (MW), by node, and
+// over the day by cause
+export interface CurtailmentDay {
+  date: string
+  series: string[]
+  data: [string, ...number[]][]
+  energy: Record<string, CurtailmentEnergy>
+}
+
+// Each curtailed unit's MWh in each day or month (by its first day) from
+// `from` to `to`, and over them all by cause
+export interface CurtailmentRange {
+  from: string
+  to: string
+  resolution: 'daily' | 'monthly'
+  series: string[]
+  data: [string, ...number[]][]
+  energy: Record<string, CurtailmentEnergy>
+}
+
+// `date` is a "YYYY-MM-DD" NZ date. Null for a day not calculated yet, which is
+// a day or two after it, once EMI has published its dispatch and offers.
+export function fetchCurtailmentDay(date: string): Promise<CurtailmentDay | null> {
+  return cachedJson<CurtailmentDay | null>(`curtailment/${date}`, { notFound: null })
+}
+
+// Up to 366 days of daily totals, or any span of monthly ones. The API stops
+// the range at the latest day it's calculated, and 400s one starting after it,
+// which is null here.
+export function fetchCurtailmentRange(
+  from: string,
+  to: string,
+  resolution: CurtailmentRange['resolution'],
+): Promise<CurtailmentRange | null> {
+  const path = `curtailment?from=${from}&to=${to}&resolution=${resolution}`
+  return cachedJson<CurtailmentRange | null>(path, { load: () => getJson(path, null, API_BASE, [400, 404]) })
 }

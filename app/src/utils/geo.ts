@@ -1,3 +1,4 @@
+import type { Feature, FeatureCollection, MultiPolygon } from 'geojson'
 import type { Generator, Substation, UnderConstructionNode, Unit } from '../types'
 import { inServiceDuring, isCharging, isCommissioning } from './generators'
 import type { Period } from './time'
@@ -7,32 +8,41 @@ import type { Period } from './time'
 const isShown = (u: Unit, period: Period, dispatching?: Set<string>) =>
   inServiceDuring(u, period) || (dispatching !== undefined && dispatching.has(u.node) && isCommissioning(u, period.to))
 
-const isOnMap = (g: Generator, period: Period, dispatching?: Set<string>) => g.units.some((u) => isShown(u, period, dispatching))
+const isOnMap = (g: Generator, period: Period, dispatching?: Set<string>) =>
+  g.units.some((u) => isShown(u, period, dispatching))
 
 // Only generators with a unit shown are on the map. Their capacity leaves out units still being commissioned.
-export function generatorsToGeoJson(generators: Generator[], period: Period, dispatching?: Set<string>): GeoJSON.FeatureCollection {
-  const features: GeoJSON.Feature[] = generators.filter((g) => isOnMap(g, period, dispatching)).map((g) => {
-    const activeUnits = g.units.filter((u) => isShown(u, period, dispatching))
-    const dominantFuel = activeUnits[0]?.fuel ?? g.units[0]?.fuel ?? 'Unknown'
-    const totalCapacityMW = activeUnits.filter(u => !isCharging(u) && inServiceDuring(u, period)).reduce((sum, u) => sum + u.capacity, 0)
+export function generatorsToGeoJson(
+  generators: Generator[],
+  period: Period,
+  dispatching?: Set<string>,
+): FeatureCollection {
+  const features: Feature[] = generators
+    .filter((g) => isOnMap(g, period, dispatching))
+    .map((g) => {
+      const activeUnits = g.units.filter((u) => isShown(u, period, dispatching))
+      const dominantFuel = activeUnits[0]?.fuel ?? g.units[0]?.fuel ?? 'Unknown'
+      const totalCapacityMW = activeUnits
+        .filter((u) => !isCharging(u) && inServiceDuring(u, period))
+        .reduce((sum, u) => sum + u.capacity, 0)
 
-    return {
-      type: 'Feature',
-      geometry: {
-        type: 'Point',
-        coordinates: [g.location.long, g.location.lat],
-      },
-      properties: {
-        site: g.site,
-        name: g.name,
-        operator: g.operator,
-        fuel: dominantFuel,
-        totalCapacityMW,
-        island: g.island,
-        gridZone: g.gridZone,
-      },
-    }
-  })
+      return {
+        type: 'Feature',
+        geometry: {
+          type: 'Point',
+          coordinates: [g.location.long, g.location.lat],
+        },
+        properties: {
+          site: g.site,
+          name: g.name,
+          operator: g.operator,
+          fuel: dominantFuel,
+          totalCapacityMW,
+          island: g.island,
+          gridZone: g.gridZone,
+        },
+      }
+    })
 
   // Smallest first so the largest generators draw on top. MapLibre also hit-tests in reverse
   // data order, so clicks and hovers on overlapping points pick the largest one too
@@ -41,8 +51,22 @@ export function generatorsToGeoJson(generators: Generator[], period: Period, dis
   return { type: 'FeatureCollection', features }
 }
 
-export function substationsToGeoJson(substations: Substation[]): GeoJSON.FeatureCollection {
-  const features: GeoJSON.Feature[] = substations.map((s) => ({
+// The ground each generator on the map covers, from OpenStreetMap (see build/generatorAreas.ts),
+// keyed by site. Many have none.
+export type GeneratorAreas = Record<string, MultiPolygon>
+
+// The areas of the generators in `points` (from generatorsToGeoJson), with their points'
+// properties, so they're coloured by fuel and found by site as their points are
+export function generatorAreasToGeoJson(areas: GeneratorAreas, points: FeatureCollection): FeatureCollection {
+  const features: Feature[] = points.features.flatMap((point) => {
+    const area = areas[point.properties!.site as string]
+    return area ? [{ type: 'Feature', geometry: area, properties: point.properties }] : []
+  })
+  return { type: 'FeatureCollection', features }
+}
+
+export function substationsToGeoJson(substations: Substation[]): FeatureCollection {
+  const features: Feature[] = substations.map((s) => ({
     type: 'Feature',
     geometry: {
       type: 'Point',
@@ -77,8 +101,8 @@ export interface UnderConstructionUnit {
 export function ucUnitsForSite(nodes: UnderConstructionNode[], site: string): UnderConstructionUnit[] {
   if (!site) return []
   return nodes
-    .filter(n => n.site === site)
-    .map(n => ({
+    .filter((n) => n.site === site)
+    .map((n) => ({
       locationDescription: n.locationDescription ?? null,
       fuel: n.fuel,
       operator: n.operator,
@@ -96,12 +120,15 @@ export function underConstructionToGeoJson(
   generators: Generator[],
   period: Period,
   dispatching?: Set<string>,
-): GeoJSON.FeatureCollection {
+): FeatureCollection {
   // Nodes whose site matches a generator on the map are shown in the generator tooltip instead
-  const generatorSites = new Set(generators.filter(g => isOnMap(g, period, dispatching)).map(g => g.site))
+  const generatorSites = new Set(generators.filter((g) => isOnMap(g, period, dispatching)).map((g) => g.site))
 
   // Group nodes by resolved coordinates so co-located units share one feature
-  const grouped = new Map<string, { lat: number; long: number; name: string; fuel: string; units: UnderConstructionUnit[] }>()
+  const grouped = new Map<
+    string,
+    { lat: number; long: number; name: string; fuel: string; units: UnderConstructionUnit[] }
+  >()
 
   for (const node of nodes) {
     if (node.site && generatorSites.has(node.site)) continue
@@ -114,7 +141,10 @@ export function underConstructionToGeoJson(
       long = node.location.long
     } else if (node.site) {
       const gen = generators.find((g) => g.site === node.site)
-      if (gen) { lat = gen.location.lat; long = gen.location.long }
+      if (gen) {
+        lat = gen.location.lat
+        long = gen.location.long
+      }
     }
 
     if (lat === undefined || long === undefined) continue
@@ -139,7 +169,7 @@ export function underConstructionToGeoJson(
     }
   }
 
-  const features: GeoJSON.Feature[] = [...grouped].map(([id, { lat, long, name, fuel, units }]) => ({
+  const features: Feature[] = [...grouped].map(([id, { lat, long, name, fuel, units }]) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [long, lat] },
     properties: {

@@ -15,9 +15,9 @@ interface ChartSettingDefinition {
   param: string
   // The first is the default
   options: readonly ChartSettingOption[]
-  // A setting of two options shown as a checkbox, ticked for the second,
-  // rather than as a toggle of both
-  checkbox?: true
+  // A setting of two options shown as a checkbox, ticked for this one of
+  // them, rather than as a toggle of both
+  checkbox?: string
 }
 
 export const CHART_SETTINGS = {
@@ -37,7 +37,7 @@ export const CHART_SETTINGS = {
   solar: {
     label: 'Combine distributed and grid-scale solar',
     param: 'solar',
-    checkbox: true,
+    checkbox: 'combined',
     options: [
       { value: 'separate', label: 'Separate' },
       { value: 'combined', label: 'Combined' },
@@ -48,10 +48,20 @@ export const CHART_SETTINGS = {
   fossil: {
     label: 'Combine fossil fuels',
     param: 'fossil',
-    checkbox: true,
+    checkbox: 'combined',
     options: [
       { value: 'separate', label: 'Separate' },
       { value: 'combined', label: 'Combined' },
+    ],
+  },
+  // Wind and solar's curtailment stacked over their generation, or left off
+  curtailed: {
+    label: 'Show curtailment',
+    param: 'curtailed',
+    checkbox: 'shown',
+    options: [
+      { value: 'shown', label: 'Shown' },
+      { value: 'hidden', label: 'Hidden' },
     ],
   },
 } as const satisfies Record<string, ChartSettingDefinition>
@@ -62,20 +72,22 @@ export type ChartSettings = { [K in ChartSettingKey]: (typeof CHART_SETTINGS)[K]
 
 const KEYS = Object.keys(CHART_SETTINGS) as ChartSettingKey[]
 
-export const CHART_SETTING_PARAMS = KEYS.map(key => CHART_SETTINGS[key].param)
+export const CHART_SETTING_PARAMS = KEYS.map((key) => CHART_SETTINGS[key].param)
 
 export const DEFAULT_CHART_SETTINGS = Object.fromEntries(
-  KEYS.map(key => [key, CHART_SETTINGS[key].options[0].value]),
+  KEYS.map((key) => [key, CHART_SETTINGS[key].options[0].value]),
 ) as ChartSettings
 
 // The settings in a link's params. One it leaves out, or gives a value that
 // isn't one of the setting's options, is its default.
 export function readChartSettings(params: URLSearchParams): ChartSettings {
-  return Object.fromEntries(KEYS.map(key => {
-    const { param, options } = CHART_SETTINGS[key]
-    const value = params.get(param)
-    return [key, (options.find(o => o.value === value) ?? options[0]).value]
-  })) as ChartSettings
+  return Object.fromEntries(
+    KEYS.map((key) => {
+      const { param, options } = CHART_SETTINGS[key]
+      const value = params.get(param)
+      return [key, (options.find((o) => o.value === value) ?? options[0]).value]
+    }),
+  ) as ChartSettings
 }
 
 // Sets the param of each setting that isn't its default

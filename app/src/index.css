@@ -85,19 +85,23 @@
   --space-3xl: 32px;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   color-scheme: dark;
 }
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
-html, body, #root {
+html,
+body,
+#root {
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
 }
 
 /* Buttons and inputs don't inherit this, so their classes set their own size */
@@ -251,6 +255,13 @@ a.button-secondary {
   cursor: default;
 }
 
+/* The buttons at the end of a panel's toolbar, under the header's Close, e.g. ChartDownloadButton and ChartSettingsMenu's gear */
+.toolbar-end {
+  display: flex;
+  gap: var(--space-xs);
+  margin-left: auto;
+}
+
 /* A toolbar button with just an icon, e.g. ChartSettingsMenu's gear. As tall as a ToggleGroup. */
 .icon-button {
   display: flex;
@@ -265,12 +276,23 @@ a.button-secondary {
 }
 
 .icon-button[data-hovered],
-.icon-button[aria-expanded="true"] {
+.icon-button[aria-expanded='true'] {
   background: var(--color-surface-muted);
+}
+
+.icon-button[data-selected] {
+  border-color: var(--color-accent-strong);
+  background: var(--color-accent-strong);
+  color: var(--color-text-inverse);
 }
 
 .icon-button[data-focus-visible] {
   outline: 2px solid var(--color-accent);
+}
+
+.icon-button[data-disabled] {
+  color: var(--color-text-disabled);
+  cursor: default;
 }
 
 /* Segmented buttons (ToggleGroup) */
@@ -282,9 +304,10 @@ a.button-secondary {
   border-radius: var(--radius-md);
 }
 
-.toggle-group > button {
+.toggle-group > :is(button, a) {
   padding: var(--space-xs) var(--space-md);
   border: none;
+  text-decoration: none;
   background: var(--color-surface);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
@@ -292,11 +315,11 @@ a.button-secondary {
   cursor: pointer;
 }
 
-.toggle-group > button:not(:last-child) {
+.toggle-group > :is(button, a):not(:last-child) {
   border-right: 1px solid var(--color-border);
 }
 
-.toggle-group > button[aria-pressed="true"],
+.toggle-group > button[aria-pressed='true'],
 .toggle-group > .calendar-button.is-active {
   background: var(--color-accent-strong);
   color: var(--color-text-inverse);
@@ -309,8 +332,192 @@ a.button-secondary {
   align-items: center;
 }
 
-.toggle-group > .calendar-button[aria-expanded="true"]:not(.is-active) {
+.toggle-group > .calendar-button[aria-expanded='true']:not(.is-active) {
   background: var(--color-surface-muted);
+}
+
+/* CompareMenu's button, after the period toggle. As tall as a ToggleGroup. */
+.compare-button {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.compare-button[data-hovered],
+.compare-button[aria-expanded='true'] {
+  background: var(--color-surface-muted);
+}
+
+.compare-button.is-active {
+  border-color: var(--color-accent-muted);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
+.compare-button[data-disabled] {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.compare-button[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+}
+
+.compare-chevron {
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+}
+
+.compare-dialog {
+  outline: none;
+}
+
+.compare-options {
+  min-width: 260px;
+  outline: none;
+}
+
+.compare-options .menu-item {
+  justify-content: space-between;
+  gap: var(--space-xl);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  outline: none;
+}
+
+.compare-options .menu-item[data-hovered],
+.compare-options .menu-item[data-focused] {
+  background: var(--color-surface-hover);
+}
+
+.compare-options .menu-item[data-selected] {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+}
+
+.compare-options .menu-item[data-disabled] {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.compare-options .menu-item[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.compare-option-dates {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.menu-item[data-selected] .compare-option-dates {
+  color: inherit;
+}
+
+/* The custom start's calendar, under the choices */
+.compare-custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  padding: var(--space-md) var(--space-lg) var(--space-xs);
+  border-top: 1px solid var(--color-divider);
+}
+
+/* The days a custom period runs on to, after the one picked */
+.calendar--compare .calendar-cell.is-in-span {
+  border-radius: 0;
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+}
+
+/* The legend over a chart compared with an earlier period: the view's line, then the earlier one's */
+.compare-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-xl);
+  padding: 0 var(--space-xl);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.compare-legend > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.compare-legend-line {
+  width: 18px;
+  border-top: 2px solid var(--color-reference);
+}
+
+.compare-legend-line--prior {
+  border-top-style: dotted;
+}
+
+/* An earlier period's dotted line and its markers (see utils/compareChart),
+   with a faint halo of the chart's background to lift them off a fill */
+.prior-line {
+  filter: drop-shadow(0 0 1px var(--color-surface));
+}
+
+/* MissingDaysMessage, in place of the chart */
+.missing-days-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  color: var(--color-text-muted);
+}
+
+.missing-days-message-hint {
+  margin-top: calc(-1 * var(--space-xs));
+  color: var(--color-text-faint);
+  font-size: var(--font-size-sm);
+}
+
+/* DataBehindModal */
+.data-behind-modal {
+  align-items: center;
+  gap: var(--space-md);
+  max-width: 400px;
+  padding: var(--space-xl);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.data-behind-modal > svg {
+  color: var(--color-text-muted);
+}
+
+.data-behind-modal p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* MissingDaysNotice, above the chart */
+.missing-days-notice {
+  margin: 0 var(--space-xl) var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-sm);
 }
 
 /* ToggleGroup's compact form */
@@ -418,11 +625,15 @@ a.button-secondary {
   color: var(--color-text-secondary);
 }
 
-.maplibregl-map :is(.maplibregl-popup-anchor-top, .maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-top-right) .maplibregl-popup-tip {
+.maplibregl-map
+  :is(.maplibregl-popup-anchor-top, .maplibregl-popup-anchor-top-left, .maplibregl-popup-anchor-top-right)
+  .maplibregl-popup-tip {
   border-bottom-color: var(--color-surface);
 }
 
-.maplibregl-map :is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right) .maplibregl-popup-tip {
+.maplibregl-map
+  :is(.maplibregl-popup-anchor-bottom, .maplibregl-popup-anchor-bottom-left, .maplibregl-popup-anchor-bottom-right)
+  .maplibregl-popup-tip {
   border-top-color: var(--color-surface);
 }
 
@@ -435,17 +646,17 @@ a.button-secondary {
 }
 
 /* Its icons are dark grey SVGs */
-:root[data-theme="dark"] .maplibregl-map :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) {
+:root[data-theme='dark'] .maplibregl-map :is(.maplibregl-ctrl-icon, .maplibregl-ctrl-attrib-button) {
   filter: invert(1);
 }
 
-/* The map's Street / Satellite switch: a larger ToggleGroup */
+/* The map's Street / Satellite switch, and the power flow page's link back: a larger ToggleGroup */
 .toggle-group--map {
   border-color: var(--color-border-strong);
   box-shadow: var(--shadow-floating);
 }
 
-.toggle-group--map > button {
+.toggle-group--map > :is(button, a) {
   padding: var(--space-md) var(--space-xl);
   color: var(--color-text);
   font-size: var(--font-size-base);
@@ -453,11 +664,11 @@ a.button-secondary {
   line-height: normal;
 }
 
-.toggle-group--map > button:not(:last-child) {
+.toggle-group--map > :is(button, a):not(:last-child) {
   border-right-color: var(--color-border-strong);
 }
 
-.toggle-group--map > button[aria-pressed="true"] {
+.toggle-group--map > button[aria-pressed='true'] {
   font-weight: 500;
 }
 
@@ -497,7 +708,9 @@ a.button-secondary {
 }
 
 @keyframes hvdc-flow-nudge {
-  0%, 60%, 100% {
+  0%,
+  60%,
+  100% {
     transform: translateX(0);
   }
 
@@ -507,7 +720,9 @@ a.button-secondary {
 }
 
 @keyframes hvdc-flow-light {
-  0%, 60%, 100% {
+  0%,
+  60%,
+  100% {
     opacity: 0.3;
   }
 
@@ -537,13 +752,13 @@ a.button-secondary {
   cursor: pointer;
 }
 
-.series-button[aria-pressed="true"] {
+.series-button[aria-pressed='true'] {
   background: var(--series-colour);
   color: var(--color-text-inverse);
 }
 
 /* The substation's Total, in --color-reference, which is near white in dark mode */
-.series-button--reference[aria-pressed="true"] {
+.series-button--reference[aria-pressed='true'] {
   color: var(--color-surface);
 }
 
@@ -594,7 +809,7 @@ a.button-secondary {
 }
 
 .date-segment[data-placeholder],
-.date-segment[data-type="literal"],
+.date-segment[data-type='literal'],
 .date-field-dash {
   color: var(--color-text-muted);
 }

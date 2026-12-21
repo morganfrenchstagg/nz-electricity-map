@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { AggregateMode, AllAggregation, DateMode, FiveYearAggregation } from '../hooks/useDispatchData'
+import { NATIONAL_FIRST_YEAR } from '../hooks/useAggregates'
+import type { NationalAggregation } from '../hooks/useAggregates'
 
 interface ToggleOption {
   key: string
@@ -24,16 +26,18 @@ interface ToggleGroupProps {
 export function ToggleGroup({ options, compact = false, ariaLabel, trail }: ToggleGroupProps) {
   // A single button stays a button: a one-option dropdown has nothing to choose from
   if (compact && options.length > 1) {
-    const active = options.find(o => o.active)
+    const active = options.find((o) => o.active)
     return (
       <select
         value={active?.key ?? ''}
-        onChange={e => options.find(o => o.key === e.target.value)?.onClick()}
+        onChange={(e) => options.find((o) => o.key === e.target.value)?.onClick()}
         aria-label={ariaLabel}
         className="toggle-select"
       >
-        {options.map(o => (
-          <option key={o.key} value={o.key} title={o.title}>{o.menuLabel ?? o.label}</option>
+        {options.map((o) => (
+          <option key={o.key} value={o.key} title={o.title}>
+            {o.menuLabel ?? o.label}
+          </option>
         ))}
       </select>
     )
@@ -41,7 +45,7 @@ export function ToggleGroup({ options, compact = false, ariaLabel, trail }: Togg
 
   return (
     <div role="group" aria-label={ariaLabel} className="toggle-group">
-      {options.map(o => (
+      {options.map((o) => (
         <button key={o.key} onClick={o.onClick} title={o.title} aria-pressed={o.active}>
           {o.label}
         </button>
@@ -55,7 +59,7 @@ export type Period = 'today' | 'recent' | 'last90' | 'lastYear' | '5y' | 'all'
 
 const PERIODS: { kind: Period; label: string; menuLabel?: string; title?: string }[] = [
   { kind: 'today', label: 'Today' },
-  { kind: 'recent', label: '3d', menuLabel: '3 days', title: 'Last 3 days' },
+  { kind: 'recent', label: '7d', menuLabel: '7 days', title: 'Last 7 days' },
   { kind: 'last90', label: '90d', menuLabel: '90 days', title: 'Last 13 weeks' },
   { kind: 'lastYear', label: '1y', menuLabel: '1 year', title: 'Last 52 weeks' },
   { kind: '5y', label: '5y', menuLabel: '5 years', title: 'Last 60 months' },
@@ -72,15 +76,25 @@ interface PeriodToggleProps {
   onCustom: () => void
   // DateRangePicker's button, after All
   calendar: ReactNode
+  // All charts the national totals from 1974 (see useNationalGeneration)
+  national?: boolean
 }
 
-// The Today | 3d | 90d | 1y | 5y | All toggle shared by the node panels and GridOverviewPanel.
-export function PeriodToggle({ dateMode, onSelect, compact = false, customDates, onCustom, calendar }: PeriodToggleProps) {
-  const options: ToggleOption[] = PERIODS.map(p => ({
+// The Today | 7d | 90d | 1y | 5y | All toggle shared by the node panels and GridOverviewPanel.
+export function PeriodToggle({
+  dateMode,
+  onSelect,
+  compact = false,
+  customDates,
+  onCustom,
+  calendar,
+  national = false,
+}: PeriodToggleProps) {
+  const options: ToggleOption[] = PERIODS.map((p) => ({
     key: p.kind,
     label: p.label,
     menuLabel: p.menuLabel,
-    title: p.title,
+    title: national && p.kind === 'all' ? `Everything since ${NATIONAL_FIRST_YEAR}` : p.title,
     active: !customDates && dateMode.kind === p.kind,
     onClick: () => onSelect(p.kind),
   }))
@@ -98,10 +112,7 @@ const WEEKLY: Aggregation<'weekly'> = { kind: 'weekly', label: 'Weekly', title: 
 
 // Each view's choice of totals, finest first. Each view starts on its default
 // (see periodMode).
-const DAILY_WEEKLY: Aggregation<'daily' | 'weekly'>[] = [
-  { kind: 'daily', label: 'Daily', title: 'Every day' },
-  WEEKLY,
-]
+const DAILY_WEEKLY: Aggregation<'daily' | 'weekly'>[] = [{ kind: 'daily', label: 'Daily', title: 'Every day' }, WEEKLY]
 
 const FIVE_YEAR_AGGREGATIONS: Aggregation<FiveYearAggregation>[] = [
   WEEKLY,
@@ -114,9 +125,18 @@ const ALL_AGGREGATIONS: Aggregation<AllAggregation>[] = [
   { kind: 'annual', label: 'Yearly', title: 'Every year since 1998' },
 ]
 
+const NATIONAL_ALL_AGGREGATIONS: Aggregation<NationalAggregation>[] = [
+  { kind: 'quarterly', label: 'Quarterly', title: `Every calendar quarter since ${NATIONAL_FIRST_YEAR}` },
+  { kind: 'annual', label: 'Yearly', title: `Every year since ${NATIONAL_FIRST_YEAR}` },
+]
+
 // A view's choice of totals as toggle options
-function aggregationOptions<A extends string>(aggregations: Aggregation<A>[], aggregation: A, onSelect: (aggregation: A) => void): ToggleOption[] {
-  return aggregations.map(a => ({
+function aggregationOptions<A extends string>(
+  aggregations: Aggregation<A>[],
+  aggregation: A,
+  onSelect: (aggregation: A) => void,
+): ToggleOption[] {
+  return aggregations.map((a) => ({
     key: a.kind,
     label: a.label,
     title: a.title,
@@ -125,12 +145,30 @@ function aggregationOptions<A extends string>(aggregations: Aggregation<A>[], ag
   }))
 }
 
-function viewAggregationOptions(dateMode: AggregateMode, onSelect: (dateMode: AggregateMode) => void): ToggleOption[] {
+function viewAggregationOptions(
+  dateMode: AggregateMode,
+  onSelect: (dateMode: AggregateMode) => void,
+  national: boolean,
+): ToggleOption[] {
   switch (dateMode.kind) {
-    case 'last90': return aggregationOptions(DAILY_WEEKLY, dateMode.aggregation, aggregation => onSelect({ kind: 'last90', aggregation }))
-    case 'lastYear': return aggregationOptions(DAILY_WEEKLY, dateMode.aggregation, aggregation => onSelect({ kind: 'lastYear', aggregation }))
-    case '5y': return aggregationOptions(FIVE_YEAR_AGGREGATIONS, dateMode.aggregation, aggregation => onSelect({ kind: '5y', aggregation }))
-    case 'all': return aggregationOptions(ALL_AGGREGATIONS, dateMode.aggregation, aggregation => onSelect({ kind: 'all', aggregation }))
+    case 'last90':
+      return aggregationOptions(DAILY_WEEKLY, dateMode.aggregation, (aggregation) =>
+        onSelect({ kind: 'last90', aggregation }),
+      )
+    case 'lastYear':
+      return aggregationOptions(DAILY_WEEKLY, dateMode.aggregation, (aggregation) =>
+        onSelect({ kind: 'lastYear', aggregation }),
+      )
+    case '5y':
+      return aggregationOptions(FIVE_YEAR_AGGREGATIONS, dateMode.aggregation, (aggregation) =>
+        onSelect({ kind: '5y', aggregation }),
+      )
+    case 'all':
+      return aggregationOptions<AllAggregation>(
+        national ? NATIONAL_ALL_AGGREGATIONS : ALL_AGGREGATIONS,
+        dateMode.aggregation,
+        (aggregation) => onSelect({ kind: 'all', aggregation }),
+      )
   }
 }
 
@@ -138,10 +176,15 @@ interface AggregationToggleProps {
   dateMode: AggregateMode
   onSelect: (dateMode: AggregateMode) => void
   compact?: boolean
+  // All charts the national totals, which have no Monthly (see useNationalGeneration)
+  national?: boolean
 }
 
 // The toggle beside PeriodToggle for the totals of the view picked: 90d's and
 // 1y's Daily | Weekly, 5y's Weekly | Monthly or All's Monthly | Quarterly | Yearly
-export function AggregationToggle({ dateMode, onSelect, compact = false }: AggregationToggleProps) {
-  return <ToggleGroup compact={compact} ariaLabel="Totals" options={viewAggregationOptions(dateMode, onSelect)} />
+// (Quarterly | Yearly for the national totals)
+export function AggregationToggle({ dateMode, onSelect, compact = false, national = false }: AggregationToggleProps) {
+  return (
+    <ToggleGroup compact={compact} ariaLabel="Totals" options={viewAggregationOptions(dateMode, onSelect, national)} />
+  )
 }

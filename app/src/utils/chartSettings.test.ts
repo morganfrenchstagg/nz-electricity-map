@@ -3,14 +3,30 @@ import { DEFAULT_CHART_SETTINGS, readChartSettings, writeChartSettings } from '.
 
 describe('readChartSettings', () => {
   it('reads a setting from its param', () => {
-    expect(readChartSettings(new URLSearchParams('chart=line'))).toEqual({ ...DEFAULT_CHART_SETTINGS, chartType: 'line' })
-    expect(readChartSettings(new URLSearchParams('chart=proportion'))).toEqual({ ...DEFAULT_CHART_SETTINGS, chartType: 'proportion' })
-    expect(readChartSettings(new URLSearchParams('solar=combined'))).toEqual({ ...DEFAULT_CHART_SETTINGS, solar: 'combined' })
-    expect(readChartSettings(new URLSearchParams('fossil=combined'))).toEqual({ ...DEFAULT_CHART_SETTINGS, fossil: 'combined' })
+    expect(readChartSettings(new URLSearchParams('chart=line'))).toEqual({
+      ...DEFAULT_CHART_SETTINGS,
+      chartType: 'line',
+    })
+    expect(readChartSettings(new URLSearchParams('chart=proportion'))).toEqual({
+      ...DEFAULT_CHART_SETTINGS,
+      chartType: 'proportion',
+    })
+    expect(readChartSettings(new URLSearchParams('solar=combined'))).toEqual({
+      ...DEFAULT_CHART_SETTINGS,
+      solar: 'combined',
+    })
+    expect(readChartSettings(new URLSearchParams('fossil=combined'))).toEqual({
+      ...DEFAULT_CHART_SETTINGS,
+      fossil: 'combined',
+    })
   })
 
   it('reads every setting a link gives', () => {
-    expect(readChartSettings(new URLSearchParams('chart=line&solar=combined'))).toEqual({ ...DEFAULT_CHART_SETTINGS, chartType: 'line', solar: 'combined' })
+    expect(readChartSettings(new URLSearchParams('chart=line&solar=combined'))).toEqual({
+      ...DEFAULT_CHART_SETTINGS,
+      chartType: 'line',
+      solar: 'combined',
+    })
   })
 
   it('defaults a setting the link leaves out', () => {
@@ -45,8 +61,9 @@ describe('writeChartSettings', () => {
 
   it('reads back what it writes', () => {
     const params = new URLSearchParams()
-    writeChartSettings({ chartType: 'line', solar: 'combined', fossil: 'combined' }, params)
-    expect(params.toString()).toBe('chart=line&solar=combined&fossil=combined')
-    expect(readChartSettings(params)).toEqual({ chartType: 'line', solar: 'combined', fossil: 'combined' })
+    const settings = { chartType: 'line', solar: 'combined', fossil: 'combined', curtailed: 'hidden' } as const
+    writeChartSettings(settings, params)
+    expect(params.toString()).toBe('chart=line&solar=combined&fossil=combined&curtailed=hidden')
+    expect(readChartSettings(params)).toEqual(settings)
   })
 })

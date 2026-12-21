@@ -4,9 +4,11 @@ import { HighchartsReact } from 'highcharts-react-official'
 import Highcharts from 'highcharts'
 import type { RecentData, SelectedNode } from '../types'
 import type { DateMode } from '../hooks/useDispatchData'
+import type { Compare, PriorData } from '../utils/compare'
 import { useDefinitions } from '../hooks/useDefinitions'
 import { CHART_CONTAINER_PROPS } from '../utils/chart'
 import type { PanelProps } from './Panel'
+import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 
 // The pieces GeneratorPanel and SubstationPanel share
 
@@ -17,9 +19,15 @@ export interface NodePanelProps extends PanelProps {
   onClear: () => void
   dateMode: DateMode
   onDateModeChange: (m: DateMode) => void
+  // The earlier period the view is compared with, and its data (see utils/compare)
+  compare: Compare | null
+  onCompareChange: (compare: Compare | null) => void
+  prior: PriorData | null
   recentData: RecentData | null
   loading: boolean
   error: string | null
+  // The view's days the API has no data for (see useDispatchData)
+  missingDays: string[]
   onNodeChange: (node: NonNullable<SelectedNode>) => void
 }
 
@@ -52,23 +60,58 @@ export function NodeTitle({ node, title, compact, onNodeChange, onClear, subtitl
         <button
           onClick={() => setPickerOpen(true)}
           className="title"
-          style={{ lineHeight: 1.3, border: 'none', background: 'none', padding: 0, cursor: 'pointer', color: 'inherit', display: 'flex', alignItems: 'center', gap: 4 }}
+          style={{
+            lineHeight: 1.3,
+            border: 'none',
+            background: 'none',
+            padding: 0,
+            cursor: 'pointer',
+            color: 'inherit',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+          }}
         >
           {title}
           <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-faint)', fontWeight: 400 }}>▾</span>
         </button>
         {onClear && (
-          <button onClick={onClear} className="button-secondary" aria-label='Clear'>
+          <button onClick={onClear} className="button-secondary" aria-label="Clear">
             Clear
           </button>
         )}
       </div>
       {/* Wraps to the title row's width rather than widening the title block, so a long subtitle doesn't hide the readout */}
-      <div ref={lineRef} style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginTop: 2, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0 6px', contain: 'inline-size' }}>
-        {subtitle && <span ref={subtitleRef} style={{ width: 'max-content', maxWidth: '100%' }}>{subtitle}</span>}
+      <div
+        ref={lineRef}
+        style={{
+          fontSize: 'var(--font-size-sm)',
+          color: 'var(--color-text-secondary)',
+          marginTop: 2,
+          display: 'flex',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0 6px',
+          contain: 'inline-size',
+        }}
+      >
+        {subtitle && (
+          <span ref={subtitleRef} style={{ width: 'max-content', maxWidth: '100%' }}>
+            {subtitle}
+          </span>
+        )}
         {fuels.length > 0 && (
           // Still laid out while left out, so it's measured for when there's room again
-          <span ref={fuelsRef} style={{ display: 'flex', alignItems: 'center', gap: '0 6px', whiteSpace: 'nowrap', ...(!fuelsFit && { position: 'absolute', visibility: 'hidden' }) }}>
+          <span
+            ref={fuelsRef}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0 6px',
+              whiteSpace: 'nowrap',
+              ...(!fuelsFit && { position: 'absolute', visibility: 'hidden' }),
+            }}
+          >
             {fuels.map((f) => (
               <span key={f.label} style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                 <span style={{ marginRight: 3 }}>|</span>
@@ -108,7 +151,9 @@ function useFuelsFit() {
     const line = lineRef.current
     const fuels = fuelsRef.current
     if (!line || !fuels) return
-    const subtitleWidth = subtitleRef.current ? subtitleRef.current.getBoundingClientRect().width + parseFloat(getComputedStyle(line).columnGap) : 0
+    const subtitleWidth = subtitleRef.current
+      ? subtitleRef.current.getBoundingClientRect().width + parseFloat(getComputedStyle(line).columnGap)
+      : 0
     // Half a pixel's slack for subpixel rounding
     setFit(subtitleWidth + fuels.getBoundingClientRect().width <= line.clientWidth + 0.5)
   }, [])
@@ -129,7 +174,15 @@ function useFuelsFit() {
 // What the chart area says in place of a chart
 export function ChartMessage({ error = false, children }: { error?: boolean; children: ReactNode }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 240, color: error ? 'var(--color-danger)' : 'var(--color-text-muted)' }}>
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: 240,
+        color: error ? 'var(--color-danger)' : 'var(--color-text-muted)',
+      }}
+    >
       {children}
     </div>
   )
@@ -143,17 +196,32 @@ interface NodeChartProps {
   error: string | null
   // The node has no codes to chart
   empty: boolean
+  // The view's days the API has no data for (see useDispatchData)
+  missingDays: string[]
 }
 
 // The node's chart, or why there isn't one
-export function NodeChart({ chartKey, options, loading, error, empty }: NodeChartProps) {
+export function NodeChart({ chartKey, options, loading, error, empty, missingDays }: NodeChartProps) {
   return (
     <>
       {loading && empty && <ChartMessage>Loading…</ChartMessage>}
       {error && empty && <ChartMessage error>Failed to load data</ChartMessage>}
-      {!loading && !error && empty && <ChartMessage>No data available</ChartMessage>}
+      {!loading &&
+        !error &&
+        empty &&
+        (missingDays.length > 0 ? (
+          <MissingDaysMessage days={missingDays} />
+        ) : (
+          <ChartMessage>No data available</ChartMessage>
+        ))}
+      {options && <MissingDaysNotice days={missingDays} />}
       {options && (
-        <HighchartsReact key={chartKey} highcharts={Highcharts} options={options} containerProps={CHART_CONTAINER_PROPS} />
+        <HighchartsReact
+          key={chartKey}
+          highcharts={Highcharts}
+          options={options}
+          containerProps={CHART_CONTAINER_PROPS}
+        />
       )}
     </>
   )

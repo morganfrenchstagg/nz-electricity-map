@@ -1,0 +1,8 @@
+{
+  "scripts": {
+    "dev": {
+      "type": "service",
+      "command": "cd app && npm run dev -- --port $PASEO_PORT"
+    }
+  }
+}
