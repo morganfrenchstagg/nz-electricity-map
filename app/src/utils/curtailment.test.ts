@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { CurtailmentDay, CurtailmentRange } from '../api'
-import { curtailmentRequestOf, curtailmentRows, onlyWhereCurtailed, rangeChunks } from './curtailment'
+import {
+  curtailmentRequestOf,
+  curtailmentRequestOfMode,
+  curtailmentRows,
+  onlyWhereCurtailed,
+  rangeChunks,
+} from './curtailment'
 
 // The units on the island shown: a wind farm and a solar farm, not SI1
 const include = (node: string) => node === 'WND1 W0' || node === 'SOL1 S0'
@@ -21,6 +27,13 @@ describe('curtailmentRequestOf', () => {
     })
   })
 
+  it('never asks for today, as its curtailment isn’t calculated until a day or two after', () => {
+    const times = ['2026-12-19T23:55:00', '2026-12-20T00:00:00']
+    expect(curtailmentRequestOf(times, null, '2026-12-20')).toEqual({ kind: 'days', dates: ['2026-12-19'] })
+    expect(curtailmentRequestOf(['2026-12-20T09:00:00'], null, '2026-12-20')).toBeNull()
+    expect(curtailmentRequestOf(['2026-12-20'], 'daily', '2026-12-20')).toBeNull()
+  })
+
   it('asks for nothing for days before curtailment starts', () => {
     expect(curtailmentRequestOf(['2023-07-31T00:00:00'], null, '2026-12-20')).toBeNull()
   })
@@ -34,6 +47,24 @@ describe('curtailmentRequestOf', () => {
       resolution: 'daily',
     })
     expect(curtailmentRequestOf(times, 'quarterly', '2026-12-20')).toMatchObject({ resolution: 'monthly' })
+  })
+})
+
+describe('curtailmentRequestOfMode', () => {
+  it("asks for a dispatch view's days without its data", () => {
+    expect(curtailmentRequestOfMode({ kind: 'range', from: '2026-12-01', to: '2026-12-03' }, '2026-12-20')).toEqual({
+      kind: 'days',
+      dates: ['2026-12-01', '2026-12-02', '2026-12-03'],
+    })
+  })
+
+  it("asks for an aggregate view's totals from when there's curtailment", () => {
+    expect(curtailmentRequestOfMode({ kind: 'all', aggregation: 'monthly' }, '2026-12-20')).toEqual({
+      kind: 'range',
+      from: '2023-08-01',
+      to: '2026-12-20',
+      resolution: 'monthly',
+    })
   })
 })
 

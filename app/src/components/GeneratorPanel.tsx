@@ -41,7 +41,7 @@ import {
   curtailedSeries,
   CURTAILED,
   CURTAILED_COLOUR,
-  curtailmentRequestOf,
+  curtailmentRequestOfMode,
   curtailmentRows,
   isCurtailable,
 } from '../utils/curtailment'
@@ -358,15 +358,16 @@ export default function GeneratorPanel({
   // share of it. Fetched only while it's shown.
   // Kept in the link, so it carries over from the grid overview
   const curtailedShown = chartSettings.curtailed === 'shown'
+  // From the station's units rather than its data, so curtailment's fetched alongside the data
   const curtailableCodes = useMemo(
     () =>
       new Set(
-        allCodes.filter((code) => {
-          const unit = findUnit(code)
-          return unit !== null && isCurtailable(unit)
-        }),
+        (node.kind === 'generator' ? [node.generator] : node.generators)
+          .flatMap((g) => g.units)
+          .filter(isCurtailable)
+          .map((unit) => unit.node),
       ),
-    [allCodes, findUnit],
+    [node],
   )
   const curtailedCharted = viewMode === 'generation' && !proportion && curtailableCodes.size > 0
   // In the fuel's colour, a station's units all being wind or all solar
@@ -375,16 +376,11 @@ export default function GeneratorPanel({
     const unit = code === undefined ? null : findUnit(code)
     return unit === null ? CURTAILED_COLOUR : fuelCodeColour(unit.fuelCode)
   }, [curtailableCodes, findUnit])
+  // Today's NZ date is worked out on each render, so the live views move on to the next day at midnight
+  const today = todayNZ()
   const curtailmentRequest = useMemo(
-    () =>
-      curtailedCharted && curtailedShown && chartData
-        ? curtailmentRequestOf(
-            chartData.rows.map((row) => row.time),
-            aggregatePeriod,
-            todayNZ(),
-          )
-        : null,
-    [curtailedCharted, curtailedShown, chartData, aggregatePeriod],
+    () => (curtailedCharted && curtailedShown ? curtailmentRequestOfMode(dateMode, today) : null),
+    [curtailedCharted, curtailedShown, dateMode, today],
   )
   const { curtailment, loading: curtailmentLoading } = useCurtailment(curtailmentRequest)
   const shownCurtailed = useMemo(() => {

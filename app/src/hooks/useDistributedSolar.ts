@@ -175,14 +175,18 @@ export interface HeldWithSolar<T> {
 
 // What useShownWithSolar charts on a render: `value`, unless it's still
 // waiting on its estimate, when it's what's held for the same kind of chart
-// (or null), and what to hold from then on
+// (or null), and what to hold from then on. While the next view's data loads,
+// what's held for the same kind of chart stays up, rather than the last view's
+// data with the next view's estimate, which don't match.
 export function shownWithSolar<T>(
   value: T,
   kind: string,
   enabled: boolean,
   waiting: boolean,
   held: HeldWithSolar<T> | null,
+  dataLoading = false,
 ): { shown: T | null; held: HeldWithSolar<T> | null } {
+  if (enabled && dataLoading && held?.kind === kind) return { shown: held.value, held }
   if (waiting) return { shown: held?.kind === kind ? held.value : null, held }
   // A view charted without its estimate (with `enabled` false) isn't held for when it's turned on
   return { shown: value, held: { kind: enabled ? kind : null, value } }
@@ -221,7 +225,7 @@ export function useShownWithSolar<T>(
 
   const waiting = wait !== null && (waitChanged || !timedOut)
   const held = useRef<HeldWithSolar<T> | null>(null)
-  const next = shownWithSolar(value, kind, enabled, waiting, held.current)
+  const next = shownWithSolar(value, kind, enabled, waiting, held.current, !dataLoaded)
   held.current = next.held
   return { shown: next.shown, waiting }
 }

@@ -112,6 +112,14 @@ describe('shownWithSolar', () => {
     expect(shownWithSolar<View>({ data: '90d', solar: null }, '90d', true, true, held)).toEqual({ shown: null, held })
   })
 
+  it('charts what’s held for the same kind of chart while the next view’s data loads', () => {
+    const held = { kind: 'dispatch', value: today }
+    expect(shownWithSolar<View>({ data: 'today', solar: null }, 'dispatch', true, false, held, true)).toEqual({
+      shown: today,
+      held,
+    })
+  })
+
   it('doesn’t hold a value charted without its estimate for when it’s turned on', () => {
     const { held } = shownWithSolar<View>({ data: 'today', solar: null }, 'dispatch', false, false, null)
     expect(shownWithSolar<View>({ data: 'today', solar: null }, 'dispatch', true, true, held).shown).toBeNull()

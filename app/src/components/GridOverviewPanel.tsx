@@ -72,7 +72,7 @@ import {
   CURTAILABLE_FUEL_CODES,
   curtailedLabel,
   curtailedSeries,
-  curtailmentRequestOf,
+  curtailmentRequestOfMode,
   curtailmentRows,
   isCurtailable,
 } from '../utils/curtailment'
@@ -403,8 +403,23 @@ export default function GridOverviewPanel({
   const dataLoading = isAggregate ? aggregates.loading : loading
   const dataError = isAggregate ? aggregates.error : error
 
-  // The data is charted with its distributed solar estimate, rather than the
-  // estimate following it a moment later, unless it's slow (see useShownWithSolar)
+  // How much more wind and solar could have generated than they were
+  // dispatched to, charted over the generation, though not as a share of it.
+  // Fetched only while it's shown, alongside the view's data.
+  // Kept in the link, so it carries over to a generator's panel
+  const curtailedShown = chartSettings.curtailed === 'shown'
+  const curtailedCharted = view === 'generation' && chartSettings.chartType !== 'proportion'
+  // Today's NZ date is worked out on each render, so the live views move on to the next day at midnight
+  const today = todayNZ()
+  const curtailmentRequest = useMemo(
+    () => (curtailedCharted && curtailedShown && visible ? curtailmentRequestOfMode(dateMode, today) : null),
+    [curtailedCharted, curtailedShown, visible, dateMode, today],
+  )
+  const curtailmentLoad = useCurtailment(curtailmentRequest)
+  const curtailmentLoading = curtailmentLoad.loading
+
+  // The data is charted with its distributed solar estimate and curtailment,
+  // rather than them following it a moment later, unless they're slow (see useShownWithSolar)
   const solar = useDistributedSolar(dateMode, visible)
   const solarEnergy = useDistributedSolarEnergy(dateMode, visible)
   const { shown, waiting: waitingForSolar } = useShownWithSolar(
@@ -412,16 +427,18 @@ export default function GridOverviewPanel({
       data: isAggregate ? aggregates.aggregateData : recentData,
       solarDays: solar.days,
       solarEnergy: solarEnergy.files,
+      curtailment: curtailmentLoad.curtailment,
     },
     JSON.stringify(dateMode),
     chartKind(dateMode),
     visible,
     !dataLoading,
-    solar.loaded && solarEnergy.loaded,
+    solar.loaded && solarEnergy.loaded && !curtailmentLoading,
   )
   const data = shown?.data ?? null
   const solarDays = shown?.solarDays
   const solarEnergyFiles = shown?.solarEnergy
+  const curtailment = shown?.curtailment ?? null
 
   const datePicker = useDateRangePicker(dateMode, onDateModeChange, compactToolbar)
 
@@ -560,8 +577,6 @@ export default function GridOverviewPanel({
   // Stacked, the fuels are charted as their totals or, as proportions, as their
   // shares of the total generation (the tooltip's), which add up to 100%
   const { chartType } = chartSettings
-  // Kept in the link, so it carries over to a generator's panel
-  const curtailedShown = chartSettings.curtailed === 'shown'
   const stacked = chartType !== 'line'
   const proportion = chartType === 'proportion'
   // The island's demand is charted over its generation, but not as a share of it
@@ -579,26 +594,10 @@ export default function GridOverviewPanel({
     [generators, island],
   )
 
-  // How much more wind and solar could have generated than they were
-  // dispatched to, charted over the generation, though not as a share of it.
-  // Fetched only while it's shown.
-  const curtailedCharted = view === 'generation' && !proportion
-  const curtailmentRequest = useMemo(
-    () =>
-      curtailedCharted && curtailedShown && visible && data
-        ? curtailmentRequestOf(
-            data.data.map((row) => row[0] as string),
-            aggregatePeriod,
-            todayNZ(),
-          )
-        : null,
-    [curtailedCharted, curtailedShown, visible, data, aggregatePeriod],
-  )
-  const { curtailment, loading: curtailmentLoading } = useCurtailment(curtailmentRequest)
   // Each shown fuel's curtailment at each of the data's rows, null where it
   // isn't calculated. A fuel that wasn't curtailed at all is left out. Null when none are.
   const shownCurtailed = useMemo(() => {
-    if (!curtailmentRequest || !curtailment || !data) return null
+    if (!curtailment || !data) return null
     const times = data.data.map((row) => row[0] as string)
     const byFuel = CURTAILABLE_FUEL_CODES.filter((fuel) => effectiveFuels.has(fuel))
       .map((fuel) => ({
@@ -607,7 +606,7 @@ export default function GridOverviewPanel({
       }))
       .filter(({ values }) => values.some((value) => value !== null && value > 0))
     return byFuel.length > 0 ? byFuel : null
-  }, [curtailmentRequest, curtailment, data, curtailableFuelOf, effectiveFuels])
+  }, [curtailment, data, curtailableFuelOf, effectiveFuels])
 
   // The chart, and the unit its values are in, for its CSV
   const generationChart = useMemo((): { options: Highcharts.Options; unit: DisplayUnit } | null => {
@@ -959,7 +958,7 @@ export default function GridOverviewPanel({
 
           // Under a wind or grid-scale solar row, what was curtailed, and its
           // share of what the fuel could have generated. Left out where none was.
-          const curtailedRow = (p: (typeof fuelPoints)[number], depth: number) => {
+          const curtailedRow = (p: (typeof fuelPoints)[number]) => {
             const curtailed = shownCurtailed?.find(({ fuel }) => fuelLabel(fuel, island) === p.name)
             const value = r === undefined || !curtailed ? null : curtailed.values[r]
             if (!curtailed || value === null || value <= 0) return ''
@@ -968,7 +967,7 @@ export default function GridOverviewPanel({
             const colour = fuelCodeColour(curtailed.fuel)
             const rest = (capacityShown ? 1 : 0) + 1 + (comparing ? 1 : 0)
             return (
-              `<tr style="color:var(--color-text-muted)"><td style="padding-left:calc(var(--space-lg) * ${depth})">` +
+              `<tr style="color:var(--color-text-muted)"><td style="padding-left:var(--space-lg)">` +
               `<span style="color:${colour}">○</span> Curtailed</td><td> ${formatValue(y)}</td>` +
               `<td colspan="${rest}" style="padding-left:var(--space-lg)">${((y / potential) * 100).toFixed(1)}% of potential</td></tr>`
             )
@@ -991,7 +990,7 @@ export default function GridOverviewPanel({
           const rows = fuelPoints
             .map((p) => {
               const grouped = groupOf(p)
-              if (!grouped) return row(p.name, p.colour, p.y, capacityAt(p.name, x), p.before) + curtailedRow(p, 1)
+              if (!grouped) return row(p.name, p.colour, p.y, capacityAt(p.name, x), p.before) + curtailedRow(p)
               if (fuelPoints.filter((s) => groupOf(s) === grouped).pop() !== p) return ''
               const { group, points: parts } = grouped
               const colour = fuelCodeColour(group.colourFuel)
@@ -1012,7 +1011,7 @@ export default function GridOverviewPanel({
                 parts
                   .map(
                     ({ p, label }) =>
-                      row(label, p.colour, p.y, capacityAt(p.name, x), p.before, true) + curtailedRow(p, 2),
+                      row(label, p.colour, p.y, capacityAt(p.name, x), p.before, true) + curtailedRow(p),
                   )
                   .join('')
               )
