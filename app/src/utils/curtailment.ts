@@ -1,7 +1,7 @@
 import type Highcharts from 'highcharts'
 import type { AggregatePeriod } from '../hooks/useAggregates'
 import { columnFillEvents, withGaps } from './chart'
-import { fuelCodeColour } from './colours'
+import { fuelCodeColour, fuelCodeLabel } from './colours'
 import type { CurtailmentDay, CurtailmentRange } from '../api'
 
 // The first day there's curtailment for: when Kaiwera Downs was commissioned,
@@ -11,10 +11,12 @@ const CURTAILMENT_START = '2023-08-01'
 // The most days the API gives daily totals for in one request
 const MAX_DAILY_DAYS = 366
 
-// Whether a unit can be curtailed: wind and solar, which the market system
+// The fuels that can be curtailed: wind and solar, which the market system
 // takes to generate what they forecast they can unless dispatched under it
+export const CURTAILABLE_FUEL_CODES = ['WIN', 'SOL'] as const
+
 export function isCurtailable(unit: { fuelCode: string }): boolean {
-  return unit.fuelCode === 'WIN' || unit.fuelCode === 'SOL'
+  return (CURTAILABLE_FUEL_CODES as readonly string[]).includes(unit.fuelCode)
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -115,13 +117,25 @@ export function curtailmentRows(
 }
 
 export const CURTAILED = 'Curtailed'
-// Drawn faintly in its fuel's colour, with its edge dashed. The grid's wind
-// and solar together take wind's.
+// Drawn faintly in its fuel's colour, with its edge dashed
 export const CURTAILED_COLOUR = fuelCodeColour('WIN')
+
+// A fuel's curtailment's name, e.g. "Wind curtailed"
+export function curtailedLabel(fuel: string): string {
+  return `${fuelCodeLabel(fuel)} curtailed`
+}
 
 // The fuel colours are all written as rgb(r, g, b)
 function faint(colour: string): string {
   return colour.replace(/^rgb\((.*)\)$/, 'rgba($1, 0.3)')
+}
+
+// Curtailment's points only where there's some, and at 0 either side of it, so
+// it's drawn rising from and falling back to the generation. Elsewhere it's
+// null, which leaves no dashed edge along the top of the generation.
+export function onlyWhereCurtailed(points: [number, number | null][]): [number, number | null][] {
+  const curtailed = (i: number) => (points[i]?.[1] ?? 0) > 0
+  return points.map(([x, y], i) => [x, curtailed(i) || curtailed(i - 1) || curtailed(i + 1) ? y : null])
 }
 
 interface CurtailedSeriesOptions {
@@ -133,6 +147,9 @@ interface CurtailedSeriesOptions {
   stack: string | undefined
   aggregatePeriod: AggregatePeriod | null
   colour?: string
+  // A fuel's own, when the curtailment's charted by fuel
+  id?: string
+  name?: string
 }
 
 // The curtailment's series, put before the generation's so it's charted on
@@ -144,12 +161,14 @@ export function curtailedSeries({
   stack,
   aggregatePeriod,
   colour = CURTAILED_COLOUR,
+  id = 'curtailed',
+  name = CURTAILED,
 }: CurtailedSeriesOptions): Highcharts.SeriesOptionsType {
   const fill = faint(colour)
   return {
     type,
-    id: 'curtailed',
-    name: CURTAILED,
+    id,
+    name,
     color: type === 'column' ? fill : colour,
     fillColor: fill,
     borderColor: colour,
@@ -157,8 +176,10 @@ export function curtailedSeries({
     stacking: stacked ? 'normal' : undefined,
     stack: stacked ? stack : undefined,
     lineWidth: stacked ? 1 : 2,
+    // Kept as thin when hovered
+    states: { hover: { lineWidthPlus: 0 } },
     // withGaps would read every step between aggregate totals as a gap
-    data: aggregatePeriod !== null ? points : withGaps(points),
+    data: aggregatePeriod !== null ? onlyWhereCurtailed(points) : withGaps(onlyWhereCurtailed(points)),
     marker: { enabled: false },
     events: type === 'column' ? columnFillEvents(aggregatePeriod) : undefined,
     animation: false,
