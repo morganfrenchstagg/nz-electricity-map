@@ -46,5 +46,6 @@ export function useLastUpdated(recentData: RecentData | null, dateMode: DateMode
     return pollWhileVisible(() => setLabel(formatAgo(ts)), 30000)
   }, [recentData, dateMode])
 
-  return label
+  // The label's only cleared after the render that leaves a live view, too late for the toolbar measuring itself in it
+  return isLiveMode(dateMode) ? label : null
 }

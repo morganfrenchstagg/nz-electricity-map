@@ -9,16 +9,16 @@ interface SeriesButtonProps {
   onClick: () => void
   // Shift-click: shows this series alone
   onIsolate?: () => void
-  // For colour var(--color-reference): dark text on it while it's showing, as it's near white in dark mode
-  reference?: boolean
   children: ReactNode
 }
 
-// A series toggle button: filled with the series colour when it's showing
-export function SeriesButton({ colour, active, onClick, onIsolate, reference = false, children }: SeriesButtonProps) {
+// A series toggle button: its colour's dot is filled when it's showing. The label
+// is in the text's colour, as many of the series' (e.g. solar's yellow) are too
+// light to read, or to read text on.
+export function SeriesButton({ colour, active, onClick, onIsolate, children }: SeriesButtonProps) {
   return (
     <button
-      className={reference ? 'series-button series-button--reference' : 'series-button'}
+      className="series-button hit-area"
       aria-pressed={active}
       // Stops shift-click extending the page's text selection
       onMouseDown={(e) => {
@@ -32,7 +32,7 @@ export function SeriesButton({ colour, active, onClick, onIsolate, reference = f
   )
 }
 
-const NEUTRAL_CLASS = 'series-button series-button--neutral'
+const NEUTRAL_CLASS = 'series-button series-button--neutral hit-area'
 
 // Deselects every series in a row, or selects them all again once cleared
 export function ClearButton({ cleared, onClick }: { cleared: boolean; onClick: () => void }) {
@@ -101,7 +101,8 @@ export default function SeriesButtonRow({ lead = [], items, trail = [] }: Props)
   return (
     <div
       ref={rowRef}
-      style={{ position: 'relative', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: GAP }}
+      className="series-row"
+      style={{ position: 'relative', display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: GAP }}
     >
       {lead}
       {expanded || hiddenCount <= 0 ? items : items.slice(0, fitCount)}

@@ -77,6 +77,9 @@ const HOVER_LAYERS = [
   ...LINE_HOVER_LAYERS,
 ]
 
+// Those of them that clicking opens nothing for
+const HOVER_ONLY_LAYERS = ['under-construction-layer', LINE_FLOW_HOVER_LAYER]
+
 // Each hoverable source promotes its id property to the feature id, or numbers its features,
 // so this names the features under the cursor and the popup is only rebuilt when they change.
 // The HVDC's popup is the same all along it, so it's one feature.
@@ -654,6 +657,9 @@ export default function Map({
           return
         }
 
+        // One being built has only its popup, so clicking it leaves the panel as it is
+        if (map.queryRenderedFeatures(e.point, { layers: ['under-construction-layer'] }).length > 0) return
+
         // Then anywhere on a generator's area, as a substation inside it is picked above
         const generatorOfArea = generatorAt(e.point, GENERATOR_AREAS_LAYER)
         if (generatorOfArea) {
@@ -723,9 +729,8 @@ export default function Map({
       // Builds the popup for the hovered features; only called when they or the data change
       const renderHover = () => {
         const html = hoverHtml(hovered)
-        // A line has no panel to open, but the HVDC and the rest do
         map.getCanvas().style.cursor =
-          html && hovered.some((f) => f.layer.id !== LINE_FLOW_HOVER_LAYER) ? 'pointer' : ''
+          html && hovered.some((f) => !HOVER_ONLY_LAYERS.includes(f.layer.id)) ? 'pointer' : ''
         if (!html) {
           hoverPopup.remove()
           return

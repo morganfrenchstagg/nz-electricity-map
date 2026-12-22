@@ -7,6 +7,7 @@ import type { DateMode } from '../hooks/useDispatchData'
 import type { Compare, PriorData } from '../utils/compare'
 import { useDefinitions } from '../hooks/useDefinitions'
 import { CHART_CONTAINER_PROPS } from '../utils/chart'
+import { TitleButton } from './Panel'
 import type { PanelProps } from './Panel'
 import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 
@@ -57,26 +58,9 @@ export function NodeTitle({ node, title, compact, onNodeChange, onClear, subtitl
   return (
     <div style={compact ? { flex: 1, minWidth: 0 } : { flex: '1 0 auto' }}>
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button
-          onClick={() => setPickerOpen(true)}
-          className="title"
-          style={{
-            lineHeight: 1.3,
-            border: 'none',
-            background: 'none',
-            padding: 0,
-            cursor: 'pointer',
-            color: 'inherit',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-          }}
-        >
-          {title}
-          <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-faint)', fontWeight: 400 }}>▾</span>
-        </button>
+        <TitleButton onClick={() => setPickerOpen(true)}>{title}</TitleButton>
         {onClear && (
-          <button onClick={onClear} className="button-secondary" aria-label="Clear">
+          <button onClick={onClear} className="button-secondary hit-area" aria-label="Clear">
             Clear
           </button>
         )}

@@ -43,7 +43,7 @@ import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import ChartDownloadButton from './ChartDownloadButton'
-import DateControls from './DateControls'
+import DateControls, { dateControlsKey } from './DateControls'
 import { NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
 
@@ -165,10 +165,10 @@ export default function SubstationPanel({
   const { generators } = useDefinitions()
   const lastUpdated = useLastUpdated(recentData, dateMode)
   // The title shrinks, and the toolbar collapses to dropdowns, when too narrow
-  const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>()
+  const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>(title)
   // A narrow panel's header menu has Clear, rather than the title
   const headerMenu = hasHeaderMenu(panel)
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
+  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(dateControlsKey(dateMode, compare))
 
   const unitFor = useCallback(
     (code: string): Unit | null => {
@@ -548,7 +548,7 @@ export default function SubstationPanel({
           <button
             key="generators"
             onClick={toggleGenerators}
-            className={`series-button series-button--neutral${generatorsShown ? ' is-active' : ''}`}
+            className={`series-button series-button--neutral hit-area${generatorsShown ? ' is-active' : ''}`}
           >
             {generatorsShown ? 'Hide generators' : 'Show generators'}
           </button>,
@@ -559,7 +559,6 @@ export default function SubstationPanel({
           <SeriesButton
             key="total"
             colour={TOTAL_COLOUR}
-            reference
             active={totalShown}
             onClick={() => toggleExtra(totalShown, setTotalToggled)}
             onIsolate={() => isolate(TOTAL)}
@@ -579,7 +578,6 @@ export default function SubstationPanel({
         <SeriesButton
           key="solar-demand"
           colour={TOTAL_COLOUR}
-          reference
           active={solarDemandShown}
           onClick={() => toggleExtra(solarDemandShown, setSolarDemandToggled)}
           onIsolate={() => isolate(DEMAND_WITH_SOLAR)}

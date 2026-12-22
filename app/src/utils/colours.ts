@@ -170,7 +170,7 @@ export const MAPLIBRE_VOLTAGE_COLOUR_EXPRESSION = matchExpression(
 // CSS light-dark() pairs, for the light and dark modes (see index.css).
 const STATUS_COLOURS: Record<string, { bg: string; text: string }> = {
   Commissioning: { bg: 'light-dark(#dcfce7, #14361f)', text: 'light-dark(#15803d, #86efac)' },
-  'Pre-Commissioning': { bg: 'light-dark(#d1fae5, #10342a)', text: 'light-dark(#059669, #6ee7b7)' },
+  'Pre-Commissioning': { bg: 'light-dark(#d1fae5, #10342a)', text: 'light-dark(#047857, #6ee7b7)' },
   'Under Construction': { bg: 'light-dark(#ffedd5, #3d2410)', text: 'light-dark(#c2410c, #fdba74)' },
   'Early Works': { bg: 'light-dark(#f3f4f6, #2e2f33)', text: 'light-dark(#374151, #d1d5db)' },
   Committed: { bg: 'light-dark(#dbeafe, #172a4a)', text: 'light-dark(#1d4ed8, #93c5fd)' },

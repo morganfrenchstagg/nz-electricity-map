@@ -2,6 +2,7 @@ import type Highcharts from 'highcharts'
 import { Button } from 'react-aria-components'
 import type { AggregatePeriod } from '../hooks/useAggregates'
 import type { DisplayUnit } from '../utils/format'
+import WithTooltip from './WithTooltip'
 import { chartCsv, downloadCsv } from '../utils/chartCsv'
 
 interface Props {
@@ -17,14 +18,16 @@ interface Props {
 // it's charted to a CSV file (see chartCsv)
 export default function ChartDownloadButton({ options, unit, period }: Props) {
   return (
-    <Button
-      aria-label="Download CSV"
-      className="icon-button"
-      isDisabled={!options || !unit}
-      onPress={() => options && unit && downloadCsv(chartCsv(options, unit.label, period))}
-    >
-      <DownloadIcon />
-    </Button>
+    <WithTooltip label="Download CSV">
+      <Button
+        aria-label="Download CSV"
+        className="icon-button"
+        isDisabled={!options || !unit}
+        onPress={() => options && unit && downloadCsv(chartCsv(options, unit.label, period))}
+      >
+        <DownloadIcon />
+      </Button>
+    </WithTooltip>
   )
 }
 

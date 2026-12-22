@@ -5,12 +5,12 @@
 :root {
   color-scheme: light;
 
-  /* Text, strongest first */
+  /* Text, strongest first. All but disabled have at least 4.5:1 contrast on the surfaces. */
   --color-text-strong: light-dark(#111, #f2f2f2);
   --color-text: light-dark(#333, #dcdcdc);
   --color-text-secondary: light-dark(#555, #b4b4b4);
-  --color-text-muted: light-dark(#888, #8f8f8f);
-  --color-text-faint: light-dark(#999, #7c7c7c);
+  --color-text-muted: light-dark(#636363, #a0a0a0);
+  --color-text-faint: light-dark(#6e6e6e, #919191);
   --color-text-disabled: light-dark(#bbb, #5c5c5c);
   /* On an accent or series colour */
   --color-text-inverse: #fff;
@@ -33,7 +33,7 @@
   --color-fill: light-dark(#e7e7e7, #38383b);
 
   --color-accent: #3b82f6;
-  /* Filled behind white text, e.g. the pressed ToggleGroup button */
+  /* Filled behind white text, e.g. the pressed ToggleGroup button. The accent itself is too light for it. */
   --color-accent-strong: light-dark(#1d4ed8, #2563eb);
   --color-accent-muted: light-dark(#93c5fd, #2c4a85);
   /* Selected rows and options */
@@ -104,6 +104,21 @@ body,
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, sans-serif;
 }
 
+/* The keyboard's focus. Inside what clips it, it's drawn inside the element instead. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+:is(.toggle-group > :is(button, a), .tab, .sort-button):focus-visible {
+  outline-offset: -2px;
+}
+
+/* Blue wouldn't show on the pressed button's blue */
+.toggle-group > :is([aria-pressed='true'], .is-active):focus-visible {
+  outline-color: var(--color-text-inverse);
+}
+
 /* Buttons and inputs don't inherit this, so their classes set their own size */
 body {
   font-size: var(--font-size-base);
@@ -136,6 +151,10 @@ body {
 
 .section--toolbar {
   padding-block: var(--space-sm);
+}
+
+.data-table {
+  font-variant-numeric: tabular-nums;
 }
 
 /* The outer columns line up with the modal's gutter. :where() keeps these at
@@ -188,20 +207,55 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  /* Above a phone's keyboard, while it's open (set by ModalOverlay) */
+  height: var(--visual-viewport-height);
   z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: var(--space-xl);
   background: var(--color-backdrop);
 }
 
 .modal {
   display: flex;
   flex-direction: column;
+  max-height: 100%;
   overflow: hidden;
   border-radius: var(--radius-xl);
   background: var(--color-surface);
   box-shadow: var(--shadow-modal);
+}
+
+/* Fills the .modal, which sizes and clips it */
+.modal-dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  outline: none;
+}
+
+/* A panel's title, which opens the node picker */
+.title-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.title-chevron {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
 }
 
 .popover {
@@ -211,6 +265,47 @@ body {
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-popover);
+}
+
+/* WithTooltip's, in the page's colours swapped */
+.tooltip {
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--color-text-strong);
+  color: var(--color-surface);
+  font-size: var(--font-size-sm);
+  pointer-events: none;
+}
+
+/* A panel's right edge, a line along it showing while it's hovered, focused or dragged */
+.resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  width: 10px;
+  outline: none;
+  cursor: col-resize;
+  /* Not scrolling the page, nor selecting its text */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.resize-handle::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--color-accent);
+  content: '';
+  opacity: 0;
+}
+
+.resize-handle:is(:hover, :active, :focus-visible)::after {
+  opacity: 1;
 }
 
 /* Vertical rule between toolbar groups */
@@ -242,7 +337,7 @@ a.button-secondary {
   padding: var(--space-sm) var(--space-xl);
   border: none;
   border-radius: var(--radius-md);
-  background: var(--color-accent);
+  background: var(--color-accent-strong);
   color: var(--color-text-inverse);
   font-size: var(--font-size-base);
   font-weight: 600;
@@ -323,7 +418,6 @@ a.button-secondary {
 .toggle-group > .calendar-button.is-active {
   background: var(--color-accent-strong);
   color: var(--color-text-inverse);
-  font-weight: 600;
 }
 
 /* DateRangePicker's button, at the end of PeriodToggle */
@@ -362,7 +456,6 @@ a.button-secondary {
   border-color: var(--color-accent-muted);
   background: var(--color-accent-subtle);
   color: var(--color-accent-text);
-  font-weight: 600;
 }
 
 .compare-button[data-disabled] {
@@ -495,7 +588,6 @@ a.button-secondary {
 .data-behind-modal {
   align-items: center;
   gap: var(--space-md);
-  max-width: 400px;
   padding: var(--space-xl);
   text-align: center;
   text-wrap: pretty;
@@ -532,7 +624,7 @@ a.button-secondary {
   cursor: pointer;
 }
 
-/* A react-aria Checkbox: its box, then its label. The box matches NodePickerModal's. */
+/* A react-aria Checkbox: its box, then its label. NodePickerModal's rows are Checkboxes too. */
 .checkbox {
   display: flex;
   align-items: center;
@@ -556,7 +648,7 @@ a.button-secondary {
   line-height: 1;
 }
 
-.checkbox[data-selected] .checkbox-box {
+:is([data-selected], [data-indeterminate]) > .checkbox-box {
   border: none;
   background: var(--color-accent);
   color: var(--color-text-inverse);
@@ -592,7 +684,7 @@ a.button-secondary {
   margin-top: var(--space-xl);
 }
 
-.info-section h2 {
+.info-section h3 {
   margin: 0 0 var(--space-xs);
 }
 
@@ -615,6 +707,7 @@ a.button-secondary {
 .maplibregl-map :is(.maplibregl-ctrl-group, .maplibregl-popup-content, .maplibregl-ctrl-attrib.maplibregl-compact) {
   background: var(--color-surface);
   color: var(--color-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .maplibregl-map .maplibregl-ctrl-group button + button {
@@ -666,10 +759,6 @@ a.button-secondary {
 
 .toggle-group--map > :is(button, a):not(:last-child) {
   border-right-color: var(--color-border-strong);
-}
-
-.toggle-group--map > button[aria-pressed='true'] {
-  font-weight: 500;
 }
 
 /* The chevrons on the HVDC's cables (see Map), lit one after another the way the
@@ -739,35 +828,55 @@ a.button-secondary {
   }
 }
 
-/* A chart series toggle, filled with --series-colour while it's showing */
-/* Narrow sides, so a row fits as many as it can before "+N more" */
+/* A chart series toggle: a dot of --series-colour, filled along with a tint of
+   the button while it's showing. Narrow sides, so a row fits as many as it can
+   before "+N more". */
 .series-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: var(--space-xs) var(--space-md);
-  border: 1.5px solid var(--series-colour);
+  border: 1.5px solid var(--color-border-strong);
   border-radius: 12px;
   background: transparent;
-  color: var(--series-colour);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.series-button[aria-pressed='true'] {
-  background: var(--series-colour);
-  color: var(--color-text-inverse);
+.series-button::before {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--series-colour);
+  border-radius: 50%;
+  content: '';
 }
 
-/* The substation's Total, in --color-reference, which is near white in dark mode */
-.series-button--reference[aria-pressed='true'] {
-  color: var(--color-surface);
+.series-button[aria-pressed='true'] {
+  border-color: var(--series-colour);
+  background: color-mix(in srgb, var(--series-colour) 16%, var(--color-surface));
+  color: var(--color-text);
+}
+
+.series-button[aria-pressed='true']::before {
+  background: var(--series-colour);
+}
+
+/* Wrapped, once "+N more" is opened */
+.series-row {
+  row-gap: 6px;
 }
 
 /* Clear, "+N more" and the substation generators toggle */
 .series-button--neutral {
-  --series-colour: var(--color-border-strong);
   flex-shrink: 0;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
+}
+
+.series-button--neutral::before {
+  content: none;
 }
 
 /* Not aria-pressed: the generators toggle's label already says Show or Hide */
@@ -815,7 +924,7 @@ a.button-secondary {
 }
 
 .date-segment[data-focused] {
-  background: var(--color-accent);
+  background: var(--color-accent-strong);
   color: var(--color-text-inverse);
 }
 
@@ -949,8 +1058,9 @@ a.button-secondary {
 /* Bigger targets for fingers */
 @media (pointer: coarse) {
   .calendar-cell {
-    width: 40px;
-    height: 36px;
+    /* As wide as fits a week of them on the narrowest phones */
+    width: min(44px, (100vw - 48px) / 7);
+    height: 44px;
   }
 }
 
@@ -1028,29 +1138,80 @@ a.button-secondary {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font-size: var(--font-size-base);
-  outline: none;
 }
 
-/* Opens a popover of filter options */
+/* FilterDropdown: the button that opens its popover of options, then once some are picked, one to clear them */
+.filter {
+  display: flex;
+  flex-shrink: 0;
+  align-self: stretch;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.filter.is-active {
+  border-color: var(--color-accent-muted);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+}
+
+.filter > button {
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
 .filter-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: var(--space-sm) var(--space-lg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
   font-size: var(--font-size-base);
   white-space: nowrap;
-  cursor: pointer;
 }
 
-.filter-button.is-active {
-  border-color: var(--color-accent-muted);
+.filter-chevron {
+  font-size: var(--font-size-xs);
+}
+
+.filter-clear {
+  padding: 0 var(--space-md);
+  font-size: var(--font-size-xs);
+}
+
+.filter-dialog,
+.filter-options {
+  outline: none;
+}
+
+.filter-options {
+  min-width: 200px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.filter-options .menu-item {
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  outline: none;
+}
+
+.filter-options .menu-item[data-selected] {
   background: var(--color-accent-subtle);
   color: var(--color-accent-text);
-  font-weight: 600;
+}
+
+.filter-tick {
+  font-size: var(--font-size-xs);
+  visibility: hidden;
+}
+
+[data-selected] > .filter-tick {
+  visibility: visible;
 }
 
 /* An option in a popover */
@@ -1073,25 +1234,86 @@ a.button-secondary {
   outline: none;
 }
 
-.menu-item.is-selected {
-  background: var(--color-accent-subtle);
+:is(.menu, .filter-options) .menu-item[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
-/* A selectable row in NodePickerModal's lists */
+/* NodePickerModal's list. Scrolls a focused row clear of the headings stuck to its top. */
+.picker-list {
+  flex: 1;
+  overflow-y: auto;
+  scroll-padding-top: 60px;
+}
+
+/* A row to tick in it, positioned for its hidden checkbox to scroll with it */
 .list-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: var(--space-md) var(--space-xl);
   border-left: 3px solid transparent;
   cursor: pointer;
+}
+
+.list-item--indented {
+  padding-left: var(--space-3xl);
 }
 
 .list-item:hover {
   background: var(--color-surface-hover);
 }
 
-.list-item.is-selected {
+.list-item[data-selected] {
   border-left-color: var(--color-accent);
   background: var(--color-accent-subtle);
-  font-weight: 600;
+}
+
+/* The heading of a group of them, which ticks them all */
+.picker-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: var(--space-md) var(--space-xl) var(--space-xs);
+  border-bottom: 1px solid var(--color-divider-subtle);
+  background: var(--color-surface-subtle);
+  cursor: pointer;
+}
+
+/* Stuck under its island's heading */
+.picker-group--zone {
+  position: sticky;
+  top: 28px;
+  z-index: 1;
+  padding: var(--space-sm) var(--space-xl) var(--space-xs) var(--space-2xl);
+}
+
+.picker-group > .checkbox-box {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+:is(.list-item, .picker-group)[data-focus-visible] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* A generator's fuel: a dot of its colour, then its name */
+.fuel-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.fuel-tag > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
 }
 
 .tab {
@@ -1102,13 +1324,24 @@ a.button-secondary {
   background: none;
   color: var(--color-text-secondary);
   font-size: var(--font-size-base);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .tab.is-active {
   border-bottom-color: var(--color-accent);
   color: var(--color-text-strong);
-  font-weight: 600;
+}
+
+/* A column's heading, which sorts by it */
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
 }
 
 .data-row {
@@ -1117,6 +1350,82 @@ a.button-secondary {
 
 .data-row:hover {
   background: var(--color-surface-subtle);
+}
+
+/* Fingers need bigger targets than a mouse: 44px, either the control itself or,
+   for .hit-area's, an unseen area around it so it doesn't grow as much */
+@media (pointer: coarse) {
+  .hit-area {
+    position: relative;
+  }
+
+  .hit-area::after {
+    position: absolute;
+    top: 50%;
+    right: -4px;
+    left: -4px;
+    height: 44px;
+    content: '';
+    transform: translateY(-50%);
+  }
+
+  :is(.button-secondary, .title-button, .series-button) {
+    min-height: 32px;
+  }
+
+  /* So wrapped rows' areas don't overlap */
+  .series-row {
+    row-gap: 12px;
+  }
+
+  :is(
+    .button-primary,
+    .icon-button,
+    .toggle-group > :is(button, a),
+    .toggle-select,
+    .compare-button,
+    .stepper-button,
+    .search-input,
+    .filter,
+    .checkbox,
+    .date-field,
+    .menu-item,
+    .list-item,
+    .picker-group,
+    .tab
+  ) {
+    min-height: 44px;
+  }
+
+  :is(.icon-button, .stepper-button, .calendar-button, .calendar-nav, .date-field-button, .filter-clear) {
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  :is(.date-field-button, .calendar-nav) {
+    min-height: 40px;
+    align-items: center;
+  }
+
+  .toggle-group > a {
+    display: flex;
+    align-items: center;
+  }
+
+  /* iOS zooms in on a focused field with smaller text */
+  :is(.toggle-select, .search-input, .date-field, .date-range-field .date-field) {
+    font-size: 16px;
+  }
+
+  /* The gutter's width, clear of the buttons beside it */
+  .resize-handle {
+    width: var(--space-xl);
+  }
+
+  .maplibregl-map .maplibregl-ctrl-group button {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* GeneratorPanel's and GridOverviewPanel's 90d, 1y, 5y and All column charts */
