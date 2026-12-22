@@ -318,13 +318,20 @@ export function timeChartAccessibility(
   unit: DisplayUnit,
   intervalMs = DISPATCH_INTERVAL_MS,
 ): Pick<Highcharts.Options, 'lang' | 'accessibility'> {
+  // Every point is described again each time the chart's drawn, as it is while it's resized,
+  // so each time is only formatted once, for all the series with a point at it
+  const times = new Map<number, string>()
+  const timeOf = (ms: number) => {
+    const time = times.get(ms) ?? tooltipTime(ms, period)
+    times.set(ms, time)
+    return time
+  }
   return chartAccessibility(title, {
     description: `${description}, in ${unit.label} ${everyInterval(period, intervalMs)}.`,
     // An aggregate view's points are all at midnight, so its range needs no time
     screenReaderSection: { axisRangeDateFormat: period ? '%e %b %Y' : '%e %b %Y %I:%M %p' },
     point: {
-      descriptionFormatter: (point) =>
-        `${tooltipTime(point.x, period)}, ${unit.format(point.y ?? 0)}. ${point.series.name}.`,
+      descriptionFormatter: (point) => `${timeOf(point.x)}, ${unit.format(point.y ?? 0)}. ${point.series.name}.`,
     },
   })
 }

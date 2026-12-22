@@ -8,11 +8,21 @@ export function nzLocalMs(ts: string): number {
   return new Date(ts + 'Z').getTime()
 }
 
+// Formats an instant as its NZ clock time, e.g. "2026-10-13 14:30:00". Shared, as
+// making one is slow, and charts ask for the time once for each of their points.
+const NZ_CLOCK = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Pacific/Auckland',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+})
+
 // An instant's NZ wall-clock time, in the same convention
 export function nzWallClockMs(ms: number): number {
-  return new Date(
-    new Date(ms).toLocaleString('sv-SE', { timeZone: 'Pacific/Auckland' }).replace(' ', 'T') + 'Z',
-  ).getTime()
+  return nzLocalMs(NZ_CLOCK.format(ms).replace(' ', 'T'))
 }
 
 export function nzNowMs(): number {

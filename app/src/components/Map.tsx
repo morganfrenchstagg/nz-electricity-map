@@ -286,6 +286,8 @@ export default function Map({
   useEffect(() => {
     panelWidthRef.current = panelWidth
   }, [panelWidth])
+  // The share of the map's width that's its left padding, where the panel covers it
+  const paddingShareRef = useRef(0)
   const isMobileRef = useRef(isMobile)
   useEffect(() => {
     isMobileRef.current = isMobile
@@ -384,6 +386,12 @@ export default function Map({
     const showChevrons = () => chevrons.classList.toggle('is-hidden', map.getZoom() < HVDC_CHEVRONS_MIN_ZOOM)
     showChevrons()
     map.on('zoom', showChevrons)
+
+    // The panel keeps its share of the window as that's resized, so the padding does too,
+    // which keeps what's centred beside the panel there
+    map.on('resize', () =>
+      map.setPadding({ left: paddingShareRef.current * window.innerWidth, right: 0, top: 0, bottom: 0 }),
+    )
 
     map.on('load', () => {
       if (leftPanelOpenRef.current && !isMobileRef.current) {
@@ -866,6 +874,8 @@ export default function Map({
       ? { left: 0, right: 0, top: 0, bottom: 0 }
       : { left: panelWidthRef.current, right: 0, top: 0, bottom: 0 }
     const zeroPadding = { left: 0, right: 0, top: 0, bottom: 0 }
+    const besidePanel = leftPanelOpen || (selectedNode && selectedNode.kind !== 'hvdc')
+    paddingShareRef.current = besidePanel ? panelPadding.left / window.innerWidth : 0
 
     // The HVDC runs the length of the South Island, so the map stays where it was clicked
     if (selectedNode && selectedNode.kind !== 'hvdc') {
