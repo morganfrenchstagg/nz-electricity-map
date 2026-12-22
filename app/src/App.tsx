@@ -90,7 +90,7 @@ export default function App() {
   // On mobile, where the panel covers the map, or a viewport too small for both, it starts
   // at 60% and the map at its default view.
   const [initialView] = useState(() => (isMobile ? null : viewBesideNz(window.innerWidth, window.innerHeight)))
-  const { width: panelWidth, onMouseDown: onResizeHandleMouseDown } = useResizableWidth(
+  const { width: panelWidth, handleProps: resizeHandleProps } = useResizableWidth(
     initialView?.panelWidth ?? Math.round(window.innerWidth * 0.6),
   )
 
@@ -198,7 +198,7 @@ export default function App() {
     error,
     missingDays,
     panelWidth: effectivePanelWidth,
-    onResizeHandleMouseDown,
+    resizeHandleProps,
     expanded: isMobile ? true : expanded,
     onExpandedChange: setExpanded,
     onNodeChange: selectNode,
@@ -269,7 +269,7 @@ export default function App() {
         error={error}
         missingDays={missingDays}
         panelWidth={effectivePanelWidth}
-        onResizeHandleMouseDown={onResizeHandleMouseDown}
+        resizeHandleProps={resizeHandleProps}
         expanded={isMobile ? true : expanded}
         onExpandedChange={setExpanded}
         isMobile={isMobile}
@@ -293,6 +293,7 @@ export default function App() {
             borderRadius: 'var(--radius-lg)',
             boxShadow: 'var(--shadow-floating)',
             padding: isMobile ? 'var(--space-lg) var(--space-xl)' : 'var(--space-md) var(--space-xl)',
+            minHeight: isMobile ? 44 : undefined,
             cursor: 'pointer',
             fontSize: isMobile ? 'var(--font-size-lg)' : 'var(--font-size-base)',
             color: 'var(--color-text)',

@@ -1,9 +1,10 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { underConstruction } from '../data/underConstruction'
 import type { UnderConstructionNode } from '../types'
 import { fuelColour, statusColour } from '../utils/colours'
 import { formatMonthYear } from '../utils/format'
 import FilterDropdown from './FilterDropdown'
+import Modal, { ModalHeader } from './Modal'
 
 const STATUS_ORDER = ['Commissioning', 'Pre-Commissioning', 'Under Construction', 'Early Works', 'Committed']
 
@@ -56,14 +57,6 @@ export default function PipelineModal({ onClose }: Props) {
     }
   }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const filtered = useMemo(() => {
     const rows = underConstruction.filter(
       (n) =>
@@ -77,255 +70,213 @@ export default function PipelineModal({ onClose }: Props) {
 
   const hasFilters = fuels.size > 0 || years.size > 0 || operators.size > 0 || statuses.size > 0
 
-  function toggle<T>(set: Set<T>, val: T): Set<T> {
-    const next = new Set(set)
-    if (next.has(val)) next.delete(val)
-    else next.add(val)
-    return next
-  }
-
   return (
-    <div onClick={onClose} className="modal-backdrop" style={{ padding: 'var(--space-xl) var(--space-2xl)' }}>
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="modal"
-        style={{ width: '100%', maxWidth: 1200, maxHeight: '90vh' }}
-      >
-        {/* Header */}
-        <div className="section section--header" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <div className="title">Generation Pipeline</div>
-          </div>
-          <button onClick={onClose} className="button-secondary">
-            Close
-          </button>
-        </div>
+    // A fixed height, so filtering doesn't move the filters
+    <Modal onClose={onClose} style={{ width: '100%', maxWidth: 1200, height: '90vh' }}>
+      <ModalHeader title="Generation Pipeline" onClose={onClose} />
 
-        {/* Filter bar */}
-        <div className="section" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <FilterDropdown
-            label="Fuel"
-            options={ALL_FUELS}
-            active={fuels}
-            onToggle={(v) => setFuels(toggle(fuels, v))}
-            onClear={() => setFuels(new Set())}
-            swatch={(fuel) => ({ background: fuelColour(fuel), borderRadius: '50%' })}
-          />
-          <FilterDropdown
-            label="Status"
-            options={STATUS_ORDER}
-            active={statuses}
-            onToggle={(v) => setStatuses(toggle(statuses, v))}
-            onClear={() => setStatuses(new Set())}
-            swatch={(status) => ({
-              background: statusColour(status).bg,
-              border: `1px solid ${statusColour(status).text}`,
-            })}
-          />
-          <FilterDropdown
-            label="Year"
-            options={ALL_YEARS}
-            active={years}
-            onToggle={(v) => setYears(toggle(years, v))}
-            onClear={() => setYears(new Set())}
-          />
-          <FilterDropdown
-            label="Operator"
-            options={ALL_OPERATORS}
-            active={operators}
-            onToggle={(v) => setOperators(toggle(operators, v))}
-            onClear={() => setOperators(new Set())}
-          />
-          {hasFilters && (
-            <button
-              onClick={() => {
-                setFuels(new Set())
-                setYears(new Set())
-                setOperators(new Set())
-                setStatuses(new Set())
-              }}
+      {/* Filter bar */}
+      <div className="section" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <FilterDropdown
+          name="Fuel"
+          options={ALL_FUELS}
+          active={fuels}
+          onChange={setFuels}
+          swatch={(fuel) => ({ background: fuelColour(fuel), borderRadius: '50%' })}
+        />
+        <FilterDropdown
+          name="Status"
+          options={STATUS_ORDER}
+          active={statuses}
+          onChange={setStatuses}
+          swatch={(status) => ({
+            background: statusColour(status).bg,
+            border: `1px solid ${statusColour(status).text}`,
+          })}
+        />
+        <FilterDropdown name="Year" options={ALL_YEARS} active={years} onChange={setYears} />
+        <FilterDropdown name="Operator" options={ALL_OPERATORS} active={operators} onChange={setOperators} />
+        {hasFilters && (
+          <button
+            onClick={() => {
+              setFuels(new Set())
+              setYears(new Set())
+              setOperators(new Set())
+              setStatuses(new Set())
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--color-accent-text)',
+              fontSize: 'var(--font-size-sm)',
+              cursor: 'pointer',
+              padding: 'var(--space-2xs) var(--space-xs)',
+              fontWeight: 500,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Clear all
+          </button>
+        )}
+      </div>
+
+      {/* Table */}
+      <div style={{ overflowY: 'auto', flex: 1 }}>
+        <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr
               style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--color-accent)',
-                fontSize: 'var(--font-size-sm)',
-                cursor: 'pointer',
-                padding: 'var(--space-2xs) var(--space-xs)',
-                fontWeight: 500,
-                whiteSpace: 'nowrap',
+                background: 'var(--color-surface-subtle)',
+                borderBottom: '1px solid var(--color-divider)',
+                position: 'sticky',
+                top: 0,
+                zIndex: 1,
               }}
             >
-              Clear all
-            </button>
-          )}
-        </div>
-
-        {/* Table */}
-        <div style={{ overflowY: 'auto', flex: 1 }}>
-          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr
-                style={{
-                  background: 'var(--color-surface-subtle)',
-                  borderBottom: '1px solid var(--color-divider)',
-                  position: 'sticky',
-                  top: 0,
-                  zIndex: 1,
-                }}
-              >
-                <SortTh col="name" label="Project" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
-                <SortTh col="fuel" label="Fuel" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
-                <SortTh col="operator" label="Operator" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
-                <SortTh col="status" label="Status" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
-                <SortTh
-                  col="capacity"
-                  label="Capacity"
-                  sortCol={sortCol}
-                  sortDir={sortDir}
-                  onSort={handleSort}
-                  align="right"
-                />
-                <SortTh
-                  col="generation"
-                  label="Annual gen"
-                  sortCol={sortCol}
-                  sortDir={sortDir}
-                  onSort={handleSort}
-                  align="right"
-                />
-                <SortTh col="cost" label="Cost" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} align="right" />
-                <SortTh
-                  col="openBy"
-                  label="Open by"
-                  sortCol={sortCol}
-                  sortDir={sortDir}
-                  onSort={handleSort}
-                  align="right"
-                />
-                <th className="eyebrow" style={th()}></th>
+              <SortTh col="name" label="Project" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+              <SortTh col="fuel" label="Fuel" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+              <SortTh col="operator" label="Operator" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+              <SortTh col="status" label="Status" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} />
+              <SortTh
+                col="capacity"
+                label="Capacity"
+                sortCol={sortCol}
+                sortDir={sortDir}
+                onSort={handleSort}
+                align="right"
+              />
+              <SortTh
+                col="generation"
+                label="Annual gen"
+                sortCol={sortCol}
+                sortDir={sortDir}
+                onSort={handleSort}
+                align="right"
+              />
+              <SortTh col="cost" label="Cost" sortCol={sortCol} sortDir={sortDir} onSort={handleSort} align="right" />
+              <SortTh
+                col="openBy"
+                label="Open by"
+                sortCol={sortCol}
+                sortDir={sortDir}
+                onSort={handleSort}
+                align="right"
+              />
+              <th className="eyebrow" style={th()}></th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={9} className="empty-state">
+                  No projects match the selected filters
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="empty-state">
-                    No projects match the selected filters
-                  </td>
-                </tr>
-              )}
-              {filtered.map((n, i) => {
-                const pillColour = statusColour(n.status)
-                const capacityStr =
-                  n.capacityMW != null
-                    ? `${n.capacityMW} MW${n.capacityMWh ? ` / ${n.capacityMWh} MWh` : ''}`
-                    : n.capacityMWp != null
-                      ? `${n.capacityMWp} MWp`
-                      : '—'
-                return (
-                  <tr key={i} className="data-row">
-                    <td style={{ ...td(), fontWeight: 500 }}>
-                      {n.name}
-                      {n.locationDescription && (
-                        <span
-                          style={{
-                            fontWeight: 400,
-                            color: 'var(--color-text-muted)',
-                            marginLeft: 5,
-                            fontSize: 'var(--font-size-sm)',
-                          }}
-                        >
-                          {n.locationDescription}
-                        </span>
-                      )}
-                    </td>
-                    <td style={td()}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <span
-                          style={{
-                            width: 10,
-                            height: 10,
-                            borderRadius: '50%',
-                            background: fuelColour(n.fuel),
-                            flexShrink: 0,
-                            display: 'inline-block',
-                          }}
-                        />
-                        {n.fuel}
-                      </span>
-                    </td>
-                    <td style={{ ...td(), color: 'var(--color-text-secondary)' }}>{n.operator}</td>
-                    <td style={td()}>
+            )}
+            {filtered.map((n, i) => {
+              const pillColour = statusColour(n.status)
+              const capacityStr =
+                n.capacityMW != null
+                  ? `${n.capacityMW} MW${n.capacityMWh ? ` / ${n.capacityMWh} MWh` : ''}`
+                  : n.capacityMWp != null
+                    ? `${n.capacityMWp} MWp`
+                    : '—'
+              return (
+                <tr key={i} className="data-row">
+                  <td style={{ ...td(), fontWeight: 500 }}>
+                    {n.name}
+                    {n.locationDescription && (
                       <span
                         style={{
-                          fontSize: 'var(--font-size-xs)',
-                          padding: 'var(--space-2xs) var(--space-md)',
-                          borderRadius: 10,
-                          background: pillColour.bg,
-                          color: pillColour.text,
-                          fontWeight: 500,
-                          whiteSpace: 'nowrap',
+                          fontWeight: 400,
+                          color: 'var(--color-text-muted)',
+                          marginLeft: 5,
+                          fontSize: 'var(--font-size-sm)',
                         }}
                       >
-                        {n.status}
+                        {n.locationDescription}
                       </span>
-                    </td>
-                    <td
-                      style={{ ...td(), textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
-                    >
-                      {capacityStr}
-                    </td>
-                    <td
+                    )}
+                  </td>
+                  <td style={td()}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <span
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: '50%',
+                          background: fuelColour(n.fuel),
+                          flexShrink: 0,
+                          display: 'inline-block',
+                        }}
+                      />
+                      {n.fuel}
+                    </span>
+                  </td>
+                  <td style={{ ...td(), color: 'var(--color-text-secondary)' }}>{n.operator}</td>
+                  <td style={td()}>
+                    <span
                       style={{
-                        ...td(),
-                        textAlign: 'right',
-                        fontVariantNumeric: 'tabular-nums',
-                        color: 'var(--color-text-secondary)',
+                        fontSize: 'var(--font-size-xs)',
+                        padding: 'var(--space-2xs) var(--space-md)',
+                        borderRadius: 10,
+                        background: pillColour.bg,
+                        color: pillColour.text,
+                        fontWeight: 500,
+                        whiteSpace: 'nowrap',
                       }}
                     >
-                      {n.yearlyGenerationGWh != null ? `${n.yearlyGenerationGWh} GWh` : '—'}
-                    </td>
-                    <td
-                      style={{
-                        ...td(),
-                        textAlign: 'right',
-                        fontVariantNumeric: 'tabular-nums',
-                        color: 'var(--color-text-secondary)',
-                      }}
-                    >
-                      {n.costMillionDollars != null ? `$${n.costMillionDollars}M` : '—'}
-                    </td>
-                    <td
-                      style={{ ...td(), textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
-                    >
-                      {n.openBy ? formatMonthYear(n.openBy) : '—'}
-                    </td>
-                    <td style={{ ...td(), paddingLeft: 'var(--space-xs)' }}>
-                      {n.link ? (
-                        <a
-                          href={n.link}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          style={{
-                            color: 'var(--color-accent)',
-                            fontSize: 'var(--font-size-sm)',
-                            textDecoration: 'none',
-                            opacity: 0.7,
-                          }}
-                          title="Source"
-                        >
-                          ↗
-                        </a>
-                      ) : null}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                      {n.status}
+                    </span>
+                  </td>
+                  <td style={{ ...td(), textAlign: 'right', whiteSpace: 'nowrap' }}>{capacityStr}</td>
+                  <td
+                    style={{
+                      ...td(),
+                      textAlign: 'right',
+                      color: 'var(--color-text-secondary)',
+                    }}
+                  >
+                    {n.yearlyGenerationGWh != null ? `${n.yearlyGenerationGWh} GWh` : '—'}
+                  </td>
+                  <td
+                    style={{
+                      ...td(),
+                      textAlign: 'right',
+                      color: 'var(--color-text-secondary)',
+                    }}
+                  >
+                    {n.costMillionDollars != null ? `$${n.costMillionDollars}M` : '—'}
+                  </td>
+                  <td style={{ ...td(), textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    {n.openBy ? formatMonthYear(n.openBy) : '—'}
+                  </td>
+                  <td style={{ ...td(), paddingLeft: 'var(--space-xs)' }}>
+                    {n.link ? (
+                      <a
+                        href={n.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="hit-area"
+                        style={{
+                          color: 'var(--color-accent-text)',
+                          fontSize: 'var(--font-size-sm)',
+                          textDecoration: 'none',
+                        }}
+                        title="Source"
+                        aria-label={`Source for ${n.name}`}
+                      >
+                        ↗
+                      </a>
+                    ) : null}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -347,29 +298,22 @@ function SortTh({
   const active = sortCol === col
   return (
     <th
-      onClick={() => onSort(col)}
-      className="eyebrow"
-      style={{
-        ...th(),
-        textAlign: align,
-        cursor: 'pointer',
-        userSelect: 'none',
-        color: active ? 'var(--color-text-strong)' : 'var(--color-text-secondary)',
-      }}
+      aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+      style={{ ...th(), textAlign: align }}
     >
-      <span
+      <button
+        onClick={() => onSort(col)}
+        className="eyebrow sort-button hit-area"
         style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 3,
           flexDirection: align === 'right' ? 'row-reverse' : 'row',
+          color: active ? 'var(--color-text-strong)' : 'var(--color-text-secondary)',
         }}
       >
         {label}
-        <span style={{ fontSize: 'var(--font-size-2xs)', opacity: active ? 1 : 0.3 }}>
+        <span aria-hidden="true" style={{ fontSize: 'var(--font-size-2xs)', opacity: active ? 1 : 0.3 }}>
           {active ? (sortDir === 'asc' ? '▲' : '▼') : '▲'}
         </span>
-      </span>
+      </button>
     </th>
   )
 }

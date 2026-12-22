@@ -27,7 +27,7 @@ import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import { offersIsoDate, useOffers, useOffersDispatch, tradingPeriodLabel } from '../hooks/useOffers'
 import type { ViewMode } from '../hooks/useUrlState'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
-import DateControls from './DateControls'
+import DateControls, { dateControlsKey } from './DateControls'
 import ChartSettingsMenu from './ChartSettingsMenu'
 import ChartDownloadButton from './ChartDownloadButton'
 import { DatePicker } from './LazyDatePickers'
@@ -110,11 +110,12 @@ export default function GeneratorPanel({
 }: Props) {
   const outages = useOutages(dateMode)
   const lastUpdated = useLastUpdated(recentData, dateMode)
-  // The header hides its capacity readout, and the toolbar collapses to dropdowns, when too narrow
-  const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>()
   // A narrow panel's header menu has Clear, rather than the title
   const headerMenu = hasHeaderMenu(panel)
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
+  // The toolbar collapses to dropdowns when too narrow
+  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(
+    viewMode === 'offers' ? viewMode : dateControlsKey(dateMode, compare),
+  )
 
   // The period is read as the adapter's made, so live views' capacity keeps up with the outages polled
   const adapter = useMemo(
@@ -123,6 +124,10 @@ export default function GeneratorPanel({
         ? createGeneratorAdapter(node.generator, outages, periodOf(dateMode), isLiveMode(dateMode))
         : createMultiGeneratorAdapter(node.generators, outages, periodOf(dateMode), isLiveMode(dateMode)),
     [node, outages, dateMode],
+  )
+  // The header hides its capacity readout, or total, when too narrow
+  const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>(
+    `${adapter.title} ${isAggregateMode(dateMode)}`,
   )
 
   const {
@@ -687,6 +692,7 @@ export default function GeneratorPanel({
             gap: 5,
             minWidth: 140,
             flexShrink: 0,
+            fontVariantNumeric: 'tabular-nums',
           }}
         >
           <div
@@ -711,6 +717,7 @@ export default function GeneratorPanel({
                 <button
                   onClick={() => setOutageModalOpen(true)}
                   title="View outage details"
+                  className="hit-area"
                   style={{
                     background: 'var(--color-danger-subtle)',
                     color: 'var(--color-danger)',
@@ -886,7 +893,11 @@ export default function GeneratorPanel({
                 ▶
               </button>
             </div>
-            {offersLoading && <span className="status-text">Loading…</span>}
+            {offersLoading && (
+              <span data-transient className="status-text">
+                Loading…
+              </span>
+            )}
             {offersError && <span className="status-text is-error">Failed to load offers</span>}
           </>
         ) : (

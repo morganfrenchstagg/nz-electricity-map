@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import type { ReactNode, Ref } from 'react'
+import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components'
 import { setTheme, useTheme } from '../theme'
 
@@ -27,7 +27,8 @@ export function hasHeaderMenu({
 export interface PanelProps {
   onClose: () => void
   panelWidth: number
-  onResizeHandleMouseDown: (e: React.MouseEvent) => void
+  // Makes the panel's edge its resize handle (see useResizableWidth)
+  resizeHandleProps: HTMLAttributes<HTMLElement>
   expanded: boolean
   onExpandedChange: (v: boolean) => void
   isMobile?: boolean
@@ -57,7 +58,7 @@ export default function Panel({
   children,
   onClose,
   panelWidth,
-  onResizeHandleMouseDown,
+  resizeHandleProps,
   expanded,
   onExpandedChange,
   isMobile = false,
@@ -81,7 +82,7 @@ export default function Panel({
         {hasHeaderMenu({ isMobile, expanded, panelWidth }) ? (
           <MenuTrigger>
             <Button
-              className="button-secondary"
+              className="button-secondary hit-area"
               style={isMobile ? { padding: 'var(--space-sm) var(--space-lg)' } : undefined}
               aria-label="More"
             >
@@ -112,31 +113,31 @@ export default function Panel({
           <>
             {actions.map((a) =>
               a.href ? (
-                <a key={a.label} href={a.href} className="button-secondary">
+                <a key={a.label} href={a.href} className="button-secondary hit-area">
                   {a.label}
                 </a>
               ) : (
-                <button key={a.label} onClick={a.onClick} className="button-secondary">
+                <button key={a.label} onClick={a.onClick} className="button-secondary hit-area">
                   {a.label}
                 </button>
               ),
             )}
             <button
               onClick={() => setTheme(otherTheme)}
-              className="button-secondary"
+              className="button-secondary hit-area"
               aria-label={themeLabel}
               title={themeLabel}
             >
               {otherTheme === 'dark' ? <MoonIcon /> : <SunIcon />}
             </button>
-            <button onClick={() => setInfoOpen(true)} className="button-secondary" aria-label="About this site">
+            <button
+              onClick={() => setInfoOpen(true)}
+              className="button-secondary hit-area"
+              aria-label="About this site"
+            >
               About this site
             </button>
-            <button
-              onClick={() => onExpandedChange(!expanded)}
-              className="button-secondary"
-              aria-label={expanded ? 'Collapse' : 'Expand'}
-            >
+            <button onClick={() => onExpandedChange(!expanded)} className="button-secondary hit-area">
               {expanded ? 'Show map' : 'Expand'}
             </button>
           </>
@@ -145,7 +146,7 @@ export default function Panel({
         {isMobile ? (
           <button
             onClick={onClose}
-            className="button-secondary"
+            className="button-secondary hit-area"
             style={{ padding: 'var(--space-sm) var(--space-lg)' }}
             aria-label="Show map"
           >
@@ -153,21 +154,28 @@ export default function Panel({
           </button>
         ) : (
           !expanded && (
-            <button onClick={onClose} className="button-secondary" aria-label="Close">
+            <button onClick={onClose} className="button-secondary hit-area" aria-label="Close">
               Close
             </button>
           )
         )}
       </div>
-      <Suspense fallback={null}>{infoOpen && <InfoModal onClose={() => setInfoOpen(false)} />}</Suspense>
+      <Suspense fallback={null}>{visible && infoOpen && <InfoModal onClose={() => setInfoOpen(false)} />}</Suspense>
       {children}
-      {!expanded && !isMobile && (
-        <div
-          onMouseDown={onResizeHandleMouseDown}
-          style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 5, cursor: 'col-resize', zIndex: 20 }}
-        />
-      )}
+      {!expanded && !isMobile && <div {...resizeHandleProps} aria-label="Resize panel" className="resize-handle" />}
     </div>
+  )
+}
+
+// A panel's title, which opens the node picker
+export function TitleButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button onClick={onClick} className="title title-button hit-area" title="Find a station" aria-haspopup="dialog">
+      {children}
+      <span aria-hidden="true" className="title-chevron">
+        ▾
+      </span>
+    </button>
   )
 }
 

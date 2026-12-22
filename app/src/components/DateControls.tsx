@@ -26,6 +26,11 @@ interface Props {
   national?: boolean
 }
 
+// Names the controls the toolbar has for a view, for useCompactWhenOverflowing
+export function dateControlsKey(dateMode: DateMode, compare: Compare | null): string {
+  return `${dateMode.kind}${compare ? ' compared' : ''}`
+}
+
 // The period toggle with its date range picker's calendar button (and the 90d,
 // 1y, 5y and All views' totals toggle), the compare menu and data status in
 // every panel's toolbar. GeneratorPanel's Offers view has its own.
@@ -100,7 +105,11 @@ export default function DateControls({
           </span>
         </>
       )}
-      {loading && <span className="status-text">Loading…</span>}
+      {loading && (
+        <span data-transient className="status-text">
+          Loading…
+        </span>
+      )}
       {error && !empty && <span className="status-text is-error">Failed to load data</span>}
       {priorError && !error && <span className="status-text is-error">Couldn't load the comparison</span>}
     </>

@@ -77,6 +77,9 @@ const HOVER_LAYERS = [
   ...LINE_HOVER_LAYERS,
 ]
 
+// Those of them that clicking opens nothing for
+const HOVER_ONLY_LAYERS = ['under-construction-layer', LINE_FLOW_HOVER_LAYER]
+
 // Each hoverable source promotes its id property to the feature id, or numbers its features,
 // so this names the features under the cursor and the popup is only rebuilt when they change.
 // The HVDC's popup is the same all along it, so it's one feature.
@@ -283,6 +286,8 @@ export default function Map({
   useEffect(() => {
     panelWidthRef.current = panelWidth
   }, [panelWidth])
+  // The share of the map's width that's its left padding, where the panel covers it
+  const paddingShareRef = useRef(0)
   const isMobileRef = useRef(isMobile)
   useEffect(() => {
     isMobileRef.current = isMobile
@@ -381,6 +386,12 @@ export default function Map({
     const showChevrons = () => chevrons.classList.toggle('is-hidden', map.getZoom() < HVDC_CHEVRONS_MIN_ZOOM)
     showChevrons()
     map.on('zoom', showChevrons)
+
+    // The panel keeps its share of the window as that's resized, so the padding does too,
+    // which keeps what's centred beside the panel there
+    map.on('resize', () =>
+      map.setPadding({ left: paddingShareRef.current * window.innerWidth, right: 0, top: 0, bottom: 0 }),
+    )
 
     map.on('load', () => {
       if (leftPanelOpenRef.current && !isMobileRef.current) {
@@ -654,6 +665,9 @@ export default function Map({
           return
         }
 
+        // One being built has only its popup, so clicking it leaves the panel as it is
+        if (map.queryRenderedFeatures(e.point, { layers: ['under-construction-layer'] }).length > 0) return
+
         // Then anywhere on a generator's area, as a substation inside it is picked above
         const generatorOfArea = generatorAt(e.point, GENERATOR_AREAS_LAYER)
         if (generatorOfArea) {
@@ -723,9 +737,8 @@ export default function Map({
       // Builds the popup for the hovered features; only called when they or the data change
       const renderHover = () => {
         const html = hoverHtml(hovered)
-        // A line has no panel to open, but the HVDC and the rest do
         map.getCanvas().style.cursor =
-          html && hovered.some((f) => f.layer.id !== LINE_FLOW_HOVER_LAYER) ? 'pointer' : ''
+          html && hovered.some((f) => !HOVER_ONLY_LAYERS.includes(f.layer.id)) ? 'pointer' : ''
         if (!html) {
           hoverPopup.remove()
           return
@@ -861,6 +874,8 @@ export default function Map({
       ? { left: 0, right: 0, top: 0, bottom: 0 }
       : { left: panelWidthRef.current, right: 0, top: 0, bottom: 0 }
     const zeroPadding = { left: 0, right: 0, top: 0, bottom: 0 }
+    const besidePanel = leftPanelOpen || (selectedNode && selectedNode.kind !== 'hvdc')
+    paddingShareRef.current = besidePanel ? panelPadding.left / window.innerWidth : 0
 
     // The HVDC runs the length of the South Island, so the map stays where it was clicked
     if (selectedNode && selectedNode.kind !== 'hvdc') {

@@ -1,6 +1,7 @@
 import type { OutageRecord } from '../api'
 import { formatMW } from '../utils/format'
 import { nzMidnightMs, outageMs, todayNZ } from '../utils/time'
+import Modal, { ModalHeader } from './Modal'
 
 interface Props {
   outages: { code: string; label: string; record: OutageRecord; capacityRemaining: number | null }[]
@@ -72,115 +73,88 @@ export default function OutageModal({ outages, outageBlockPrefixes, atMs, days, 
   const sorted = outages.slice().sort((a, b) => outageMs(a.record.timeStart) - outageMs(b.record.timeStart))
 
   return (
-    <div onClick={onClose} className="modal-backdrop">
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="modal"
-        style={{ width: 'fit-content', maxWidth: '92vw', maxHeight: '80vh' }}
-      >
-        <div
-          className="section section--header"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
-        >
-          <span className="title">Outages</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {outageBlockPrefixes.length > 0 && (
-              <a
-                href={pocpUrl(outageBlockPrefixes, days)}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  fontSize: 'var(--font-size-sm)',
-                  color: 'var(--color-accent)',
-                  fontWeight: 600,
-                  textDecoration: 'none',
-                }}
-              >
-                View in POCP ↗
-              </a>
-            )}
-            <button
-              onClick={onClose}
-              aria-label="Close"
-              style={{
-                border: 'none',
-                background: 'none',
-                cursor: 'pointer',
-                fontSize: 'var(--font-size-lg)',
-                color: 'var(--color-text-secondary)',
-                padding: 'var(--space-xs)',
-                lineHeight: 1,
-              }}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-        {sorted.length === 0 ? (
-          <div className="empty-state">No outages</div>
-        ) : (
-          <div style={{ overflow: 'auto', flex: 1 }}>
-            <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <th className="eyebrow" style={thStyle}>
-                    Unit
-                  </th>
-                  <th className="eyebrow" style={thStyle}>
-                    Outage
-                  </th>
-                  <th className="eyebrow" style={thStyle}>
-                    Capacity remaining
-                  </th>
-                  <th className="eyebrow" style={thStyle}>
-                    Start
-                  </th>
-                  <th className="eyebrow" style={thStyle}>
-                    End
-                  </th>
-                  <th className="eyebrow" style={thStyle}>
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.map(({ code, label, record, capacityRemaining }, i) => {
-                  const start = outageMs(record.timeStart)
-                  const end = outageMs(record.timeEnd)
-                  const isCurrent = start <= atMs && atMs <= end
-                  return (
-                    <tr key={`${code}-${record.outageBlock}-${i}`}>
-                      <td style={{ ...tdStyle, fontWeight: 600 }}>{label}</td>
-                      <td style={{ ...tdStyle, color: 'var(--color-danger)', fontWeight: 600 }}>
-                        {formatMW(record.mwattLost)}
-                      </td>
-                      <td style={tdStyle}>{capacityRemaining !== null ? formatMW(capacityRemaining) : '—'}</td>
-                      <td style={{ ...tdStyle, color: 'var(--color-text-secondary)' }}>{formatDateTime(start)}</td>
-                      <td style={{ ...tdStyle, color: 'var(--color-text-secondary)' }}>{formatDateTime(end)}</td>
-                      <td style={tdStyle}>
-                        {isCurrent && (
-                          <span
-                            style={{
-                              background: 'var(--color-danger-subtle)',
-                              color: 'var(--color-danger)',
-                              borderRadius: 4,
-                              padding: '1px var(--space-sm)',
-                              fontSize: 'var(--font-size-xs)',
-                              fontWeight: 600,
-                            }}
-                          >
-                            Ongoing
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+    <Modal onClose={onClose} style={{ maxWidth: '100%', maxHeight: '80vh' }}>
+      <ModalHeader title="Outages" onClose={onClose}>
+        {outageBlockPrefixes.length > 0 && (
+          <a
+            href={pocpUrl(outageBlockPrefixes, days)}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              fontSize: 'var(--font-size-sm)',
+              color: 'var(--color-accent-text)',
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+          >
+            View in POCP ↗
+          </a>
         )}
-      </div>
-    </div>
+      </ModalHeader>
+      {sorted.length === 0 ? (
+        <div className="empty-state">No outages</div>
+      ) : (
+        <div style={{ overflow: 'auto', flex: 1 }}>
+          <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                <th className="eyebrow" style={thStyle}>
+                  Unit
+                </th>
+                <th className="eyebrow" style={thStyle}>
+                  Outage
+                </th>
+                <th className="eyebrow" style={thStyle}>
+                  Capacity remaining
+                </th>
+                <th className="eyebrow" style={thStyle}>
+                  Start
+                </th>
+                <th className="eyebrow" style={thStyle}>
+                  End
+                </th>
+                <th className="eyebrow" style={thStyle}>
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map(({ code, label, record, capacityRemaining }, i) => {
+                const start = outageMs(record.timeStart)
+                const end = outageMs(record.timeEnd)
+                const isCurrent = start <= atMs && atMs <= end
+                return (
+                  <tr key={`${code}-${record.outageBlock}-${i}`}>
+                    <td style={{ ...tdStyle, fontWeight: 600 }}>{label}</td>
+                    <td style={{ ...tdStyle, color: 'var(--color-danger)', fontWeight: 600 }}>
+                      {formatMW(record.mwattLost)}
+                    </td>
+                    <td style={tdStyle}>{capacityRemaining !== null ? formatMW(capacityRemaining) : '—'}</td>
+                    <td style={{ ...tdStyle, color: 'var(--color-text-secondary)' }}>{formatDateTime(start)}</td>
+                    <td style={{ ...tdStyle, color: 'var(--color-text-secondary)' }}>{formatDateTime(end)}</td>
+                    <td style={tdStyle}>
+                      {isCurrent && (
+                        <span
+                          style={{
+                            background: 'var(--color-danger-subtle)',
+                            color: 'var(--color-danger)',
+                            borderRadius: 4,
+                            padding: '1px var(--space-sm)',
+                            fontSize: 'var(--font-size-xs)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          Ongoing
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
   )
 }

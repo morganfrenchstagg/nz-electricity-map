@@ -59,11 +59,12 @@ import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
 import { ToggleGroup } from './ToggleGroup'
-import DateControls from './DateControls'
+import DateControls, { dateControlsKey } from './DateControls'
 import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 import ChartSettingsMenu from './ChartSettingsMenu'
+import WithTooltip from './WithTooltip'
 import ChartDownloadButton from './ChartDownloadButton'
-import Panel, { PanelToolbar } from './Panel'
+import Panel, { PanelToolbar, TitleButton } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
 import { formatRenewablePercent, pointsChange, renewableChartOptions, renewableShares } from '../utils/renewables'
@@ -390,7 +391,9 @@ export default function GridOverviewPanel({
   const [view, setView] = useState<View>('generation')
   const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
+  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(
+    `${view} ${dateControlsKey(dateMode, compare)}`,
+  )
 
   // The 90d, 1y and 5y views chart every node's MWh totals instead of the
   // 5-minute dispatch data, and All the national totals. Not fetched while the
@@ -1141,25 +1144,9 @@ export default function GridOverviewPanel({
   // On the narrowest panels the title is cut short to keep the picker's ▾ in view
   const header = (
     <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-      <span className="title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-        NZ Grid Generation
-      </span>
-      <button
-        onClick={() => setPickerOpen(true)}
-        style={{
-          fontWeight: 400,
-          fontSize: 'var(--font-size-base)',
-          border: 'none',
-          background: 'none',
-          padding: 0,
-          cursor: 'pointer',
-          color: 'var(--color-text-faint)',
-          lineHeight: 1,
-          flexShrink: 0,
-        }}
-      >
-        ▾
-      </button>
+      <TitleButton onClick={() => setPickerOpen(true)}>
+        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>NZ Grid Generation</span>
+      </TitleButton>
     </div>
   )
 
@@ -1174,7 +1161,7 @@ export default function GridOverviewPanel({
       ]}
     >
       <Suspense fallback={null}>
-        {pickerOpen && (
+        {visible && pickerOpen && (
           <NodePickerModal
             generators={generators}
             substations={substations}
@@ -1185,7 +1172,7 @@ export default function GridOverviewPanel({
             onClose={() => setPickerOpen(false)}
           />
         )}
-        {pipelineOpen && <PipelineModal onClose={() => onPipelineOpenChange(false)} />}
+        {visible && pipelineOpen && <PipelineModal onClose={() => onPipelineOpenChange(false)} />}
       </Suspense>
 
       {/* Island + date picker toolbar */}
@@ -1221,14 +1208,16 @@ export default function GridOverviewPanel({
         />
         {/* At the toolbar's end, under the header's Close. The renewables chart doesn't follow the settings. */}
         <div className="toolbar-end">
-          <ToggleButton
-            aria-label="Renewable share"
-            className="icon-button"
-            isSelected={view === 'renewables'}
-            onChange={(on) => setView(on ? 'renewables' : 'generation')}
-          >
-            <LeafIcon />
-          </ToggleButton>
+          <WithTooltip label="Renewable share">
+            <ToggleButton
+              aria-label="Renewable share"
+              className="icon-button"
+              isSelected={view === 'renewables'}
+              onChange={(on) => setView(on ? 'renewables' : 'generation')}
+            >
+              <LeafIcon />
+            </ToggleButton>
+          </WithTooltip>
           <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
           {view === 'generation' && (
             <ChartSettingsMenu
@@ -1252,7 +1241,6 @@ export default function GridOverviewPanel({
                     <SeriesButton
                       key="demand"
                       colour={DEMAND_COLOUR}
-                      reference
                       active={demandShown}
                       onClick={() => setDemandShown(!demandShown)}
                     >

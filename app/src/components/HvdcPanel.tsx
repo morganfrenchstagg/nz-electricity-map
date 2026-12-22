@@ -8,7 +8,7 @@ import { useLastUpdated } from '../hooks/useLastUpdated'
 import { hvdcChartOptions, hvdcEnergyChartOptions, hvdcEnergyUnit } from '../utils/hvdcChart'
 import { MW_UNIT } from '../utils/format'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
-import DateControls from './DateControls'
+import DateControls, { dateControlsKey } from './DateControls'
 import ChartDownloadButton from './ChartDownloadButton'
 import { CompareLegend } from './CompareMenu'
 import { NodeChart, NodeTitle } from './NodePanelParts'
@@ -37,7 +37,7 @@ export default function HvdcPanel({
   ...panel
 }: Props) {
   const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>()
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>()
+  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(dateControlsKey(dateMode, compare))
   const headerMenu = hasHeaderMenu(panel)
   const lastUpdated = useLastUpdated(recentData, dateMode)
   const datePicker = useDateRangePicker(dateMode, onDateModeChange, compactToolbar)

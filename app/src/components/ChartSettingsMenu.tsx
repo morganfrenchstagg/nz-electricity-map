@@ -2,6 +2,7 @@ import { Button, Checkbox, Dialog, DialogTrigger, Popover } from 'react-aria-com
 import { CHART_SETTINGS } from '../utils/chartSettings'
 import type { ChartSettingKey, ChartSettings } from '../utils/chartSettings'
 import { ToggleGroup } from './ToggleGroup'
+import WithTooltip from './WithTooltip'
 
 interface Props {
   settings: ChartSettings
@@ -16,9 +17,11 @@ interface Props {
 export default function ChartSettingsMenu({ settings, onChange, offered }: Props) {
   return (
     <DialogTrigger>
-      <Button aria-label="Chart settings" className="icon-button">
-        <GearIcon />
-      </Button>
+      <WithTooltip label="Chart settings">
+        <Button aria-label="Chart settings" className="icon-button">
+          <GearIcon />
+        </Button>
+      </WithTooltip>
       <Popover placement="bottom end" offset={4} className="popover">
         <Dialog aria-label="Chart settings" className="chart-settings">
           {offered.map((key) => {
