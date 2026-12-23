@@ -1,5 +1,78 @@
 import { useRef } from 'react'
 import { Button, Dialog, DialogTrigger, ListBox, ListBoxItem, Popover } from 'react-aria-components'
+import type { PopoverProps } from 'react-aria-components'
+
+interface OptionsPopoverProps extends Pick<PopoverProps, 'placement' | 'triggerRef'> {
+  // What its options are of
+  name: string
+  // Each with its swatch, when it has one
+  options: { id: string; label: string; swatch?: React.CSSProperties }[]
+  active: Set<string>
+  onChange: (active: Set<string>) => void
+  // Shift-click, or Shift and Enter or Space, on an option
+  onIsolate?: (id: string) => void
+}
+
+// Handlers for onIsolate, around the list. They come before its own, which would
+// pick every option from the last one picked to this one.
+function isolateHandlers(onIsolate: (id: string) => void) {
+  const isolate = (e: React.MouseEvent | React.KeyboardEvent) => {
+    const id = (e.target as Element).closest<HTMLElement>('[data-option]')?.dataset.option
+    if (id === undefined) return
+    e.preventDefault()
+    e.stopPropagation()
+    onIsolate(id)
+  }
+  return {
+    onPointerDownCapture: (e: React.PointerEvent) => {
+      if (e.shiftKey) e.stopPropagation()
+    },
+    // Stops shift-click extending the page's text selection
+    onMouseDownCapture: (e: React.MouseEvent) => {
+      if (e.shiftKey) e.preventDefault()
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (e.shiftKey) isolate(e)
+    },
+    onKeyDownCapture: (e: React.KeyboardEvent) => {
+      if (e.shiftKey && (e.key === 'Enter' || e.key === ' ')) isolate(e)
+    },
+  }
+}
+
+// The popover of options to pick any number of, for a button in the same DialogTrigger
+export function OptionsPopover({ name, options, active, onChange, onIsolate, ...popover }: OptionsPopoverProps) {
+  return (
+    <Popover offset={4} className="popover" {...popover}>
+      <Dialog aria-label={name} className="filter-dialog">
+        <div {...(onIsolate && isolateHandlers(onIsolate))}>
+          <ListBox
+            aria-label={name}
+            autoFocus
+            selectionMode="multiple"
+            selectedKeys={active}
+            onSelectionChange={(keys) =>
+              onChange(new Set(keys === 'all' ? options.map((o) => o.id) : [...keys].map(String)))
+            }
+            // Escape closes the popover, rather than clearing what's picked
+            escapeKeyBehavior="none"
+            className="filter-options"
+          >
+            {options.map(({ id, label, swatch }) => (
+              <ListBoxItem key={id} id={id} textValue={label} className="menu-item" data-option={id}>
+                {swatch && <span style={{ width: 10, height: 10, borderRadius: 3, flexShrink: 0, ...swatch }} />}
+                <span style={{ flex: 1 }}>{label}</span>
+                <span aria-hidden="true" className="filter-tick">
+                  ✓
+                </span>
+              </ListBoxItem>
+            ))}
+          </ListBox>
+        </div>
+      </Dialog>
+    </Popover>
+  )
+}
 
 interface Props {
   // What it filters by, e.g. "Fuel"
@@ -43,35 +116,13 @@ export default function FilterDropdown({
             ▾
           </span>
         </Button>
-        <Popover placement={`bottom ${align}`} offset={4} className="popover">
-          <Dialog aria-label={name} className="filter-dialog">
-            <ListBox
-              aria-label={name}
-              autoFocus
-              selectionMode="multiple"
-              selectedKeys={active}
-              onSelectionChange={(keys) => onChange(new Set(keys === 'all' ? options : [...keys].map(String)))}
-              // Escape closes the popover, rather than clearing the filter
-              escapeKeyBehavior="none"
-              className="filter-options"
-            >
-              {options.map((opt) => {
-                const swatchStyle = swatch?.(opt)
-                return (
-                  <ListBoxItem key={opt} id={opt} textValue={opt} className="menu-item">
-                    {swatchStyle && (
-                      <span style={{ width: 10, height: 10, borderRadius: 3, flexShrink: 0, ...swatchStyle }} />
-                    )}
-                    <span style={{ flex: 1 }}>{opt}</span>
-                    <span aria-hidden="true" className="filter-tick">
-                      ✓
-                    </span>
-                  </ListBoxItem>
-                )
-              })}
-            </ListBox>
-          </Dialog>
-        </Popover>
+        <OptionsPopover
+          name={name}
+          options={options.map((opt) => ({ id: opt, label: opt, swatch: swatch?.(opt) }))}
+          active={active}
+          onChange={onChange}
+          placement={`bottom ${align}`}
+        />
       </DialogTrigger>
       {isActive && (
         <button
