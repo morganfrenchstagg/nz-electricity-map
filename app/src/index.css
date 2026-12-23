@@ -726,6 +726,11 @@ a.button-secondary {
   outline-offset: 1px;
 }
 
+.checkbox[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ChartSettingsMenu's popover, a headed ToggleGroup or a checkbox for each setting */
 .chart-settings {
   display: flex;
@@ -954,6 +959,22 @@ a.button-secondary {
 /* Two series' toggle joined to the button that opens their menu, as one pill (see SeriesGroupButton) */
 .series-group {
   display: inline-flex;
+}
+
+/* Its label, then which of the two is showing, which can shrink to nothing */
+.series-group-label {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+}
+
+.series-group-label > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.series-group svg {
+  flex-shrink: 0;
 }
 
 /* Its dot's the svg */
@@ -1295,6 +1316,11 @@ a.button-secondary {
   color: var(--color-accent-text);
 }
 
+.filter-options .menu-item[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .filter-tick {
   font-size: var(--font-size-xs);
   visibility: hidden;
@@ -1302,6 +1328,13 @@ a.button-secondary {
 
 [data-selected] > .filter-tick {
   visibility: visible;
+}
+
+/* Lined up with the options over it */
+.filter-footer {
+  margin-top: var(--space-xs);
+  padding: var(--space-sm) var(--space-xl);
+  border-top: 1px solid var(--color-border);
 }
 
 /* An option in a popover */

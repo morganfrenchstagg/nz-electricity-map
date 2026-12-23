@@ -60,6 +60,7 @@ import SeriesButtonRow, { ClearButton, SeriesButton, SeriesGroupButton } from '.
 import { ToggleGroup } from './ToggleGroup'
 import DateControls, { dateControlsKey } from './DateControls'
 import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
+import { SettingCheckbox } from './ChartSettingsMenu'
 import ChartTools from './ChartTools'
 import Panel, { PanelToolbar, TitleButton } from './Panel'
 import type { PanelProps } from './Panel'
@@ -593,40 +594,67 @@ export default function GridOverviewPanel({
   // Shows these alone, hiding every other
   const isolateFuels = (isolated: string[]) => pickFuels(new Set(isolated))
 
-  // A button for each series, or for both of a pair's, in place of its first
+  // What some fuels are generating at the data's last row, whichever are shown.
+  // Below zero for the HVDC's exports, or a battery that's charging.
+  const latestOf = (buttonFuels: string[]) => {
+    if (!data || data.data.length === 0) return 0
+    const fuelTotal = fuelTotalOf(data, fuelToIndices, hvdc, distributedSolar?.values ?? [], true)
+    return buttonFuels.reduce((sum, fuel) => sum + (fuelTotal(fuel, data.data.length - 1) ?? 0), 0)
+  }
+
+  // A button for each series, or one for both of a pair's, from the most
+  // generation at the data's last row to the least. Those level stay in the chart's order.
   const pairs = FUEL_PAIRS.filter((pair) => pair.parts.every(({ fuel }) => fuels.includes(fuel)))
   const pairOf = (fuel: string) => pairs.find((pair) => pair.parts.some((part) => part.fuel === fuel))
-  const fuelButtons = seriesFuels.flatMap((fuel, i) => {
-    const pair = pairOf(fuel)
-    if (!pair) {
-      const buttonFuels = fuelsOf(fuel, fuels, combineSolar)
-      return (
-        <SeriesButton
-          key={fuel}
-          colour={fuelCodeColour(fuel)}
-          active={isShown(fuel)}
-          onClick={() => toggleFuels(buttonFuels)}
-          onIsolate={() => isolateFuels(buttonFuels)}
-        >
-          {fuelLabel(fuel, island)}
-        </SeriesButton>
+  const fuelButtons = seriesFuels
+    .flatMap((fuel, i) => {
+      const pair = pairOf(fuel)
+      if (!pair) {
+        const buttonFuels = fuelsOf(fuel, fuels, combineSolar)
+        const button = (
+          <SeriesButton
+            key={fuel}
+            colour={fuelCodeColour(fuel)}
+            active={isShown(fuel)}
+            onClick={() => toggleFuels(buttonFuels)}
+            onIsolate={() => isolateFuels(buttonFuels)}
+          >
+            {fuelLabel(fuel, island)}
+          </SeriesButton>
+        )
+        return [{ button, latest: latestOf(buttonFuels), active: isShown(fuel) }]
+      }
+      if (seriesFuels.findIndex((f) => pairOf(f) === pair) !== i) return []
+      const pairFuels = pair.parts.map((part) => part.fuel)
+      const button = (
+        <SeriesGroupButton
+          key={pair.label}
+          label={pair.label}
+          colour={fuelCodeColour(pair.colourFuel)}
+          parts={pair.parts.map((part) => ({ ...part, id: part.fuel, colour: fuelCodeColour(part.fuel) }))}
+          shown={effectiveFuels}
+          onChange={(shown) => showFuels(pairFuels, shown)}
+          onClick={() => toggleFuels(pairFuels)}
+          onIsolate={isolateFuels}
+          // They're one series while they're combined, so there's no picking either
+          menuDisabled={pair.label === 'Solar' && combineSolar}
+          menuFooter={
+            pair.label === 'Solar' && (
+              <SettingCheckbox
+                setting="solar"
+                settings={chartSettings}
+                onChange={onChartSettingsChange}
+                // There's nothing to combine with only one showing
+                disabled={!pairFuels.every((f) => effectiveFuels.has(f))}
+              />
+            )
+          }
+        />
       )
-    }
-    if (seriesFuels.findIndex((f) => pairOf(f) === pair) !== i) return []
-    const pairFuels = pair.parts.map((part) => part.fuel)
-    return (
-      <SeriesGroupButton
-        key={pair.label}
-        label={pair.label}
-        colour={fuelCodeColour(pair.colourFuel)}
-        parts={pair.parts.map((part) => ({ ...part, id: part.fuel, colour: fuelCodeColour(part.fuel) }))}
-        shown={effectiveFuels}
-        onChange={(shown) => showFuels(pairFuels, shown)}
-        onClick={() => toggleFuels(pairFuels)}
-        onIsolate={isolateFuels}
-      />
-    )
-  })
+      return [{ button, latest: latestOf(pairFuels), active: pairFuels.some((f) => effectiveFuels.has(f)) }]
+    })
+    .sort((a, b) => b.latest - a.latest)
+  const activeButtons = fuelButtons.filter(({ active }) => active)
 
   // Stacked, the fuels are charted as their totals or, as proportions, as their
   // shares of the total generation (the tooltip's), which add up to 100%
@@ -1268,8 +1296,8 @@ export default function GridOverviewPanel({
               view === 'renewables'
                 ? []
                 : curtailedCharted
-                  ? ['chartType', 'solar', 'fossil', 'curtailed']
-                  : ['chartType', 'solar', 'fossil'],
+                  ? ['chartType', 'fossil', 'curtailed']
+                  : ['chartType', 'fossil'],
           }}
           renewables={{
             shown: view === 'renewables',
@@ -1298,7 +1326,9 @@ export default function GridOverviewPanel({
               ...(demandCharted ? [<div key="divider" className="divider" />] : []),
             ]}
             noun="fuels"
-            items={fuelButtons}
+            items={fuelButtons.map(({ button }) => button)}
+            // The only one showing isn't left behind "+N more"
+            keep={activeButtons.length === 1 ? activeButtons[0].button.key : undefined}
             trail={[
               <ClearButton
                 key="clear"

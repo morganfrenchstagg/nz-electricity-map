@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import type { ReactNode } from 'react'
 import { Button, Dialog, DialogTrigger, ListBox, ListBoxItem, Popover } from 'react-aria-components'
 import type { PopoverProps } from 'react-aria-components'
 
@@ -11,6 +12,10 @@ interface OptionsPopoverProps extends Pick<PopoverProps, 'placement' | 'triggerR
   onChange: (active: Set<string>) => void
   // Shift-click, or Shift and Enter or Space, on an option
   onIsolate?: (id: string) => void
+  // Shows what's picked, without letting it be changed
+  disabled?: boolean
+  // Under the options
+  footer?: ReactNode
 }
 
 // Handlers for onIsolate, around the list. They come before its own, which would
@@ -41,16 +46,26 @@ function isolateHandlers(onIsolate: (id: string) => void) {
 }
 
 // The popover of options to pick any number of, for a button in the same DialogTrigger
-export function OptionsPopover({ name, options, active, onChange, onIsolate, ...popover }: OptionsPopoverProps) {
+export function OptionsPopover({
+  name,
+  options,
+  active,
+  onChange,
+  onIsolate,
+  disabled = false,
+  footer,
+  ...popover
+}: OptionsPopoverProps) {
   return (
     <Popover offset={4} className="popover" {...popover}>
       <Dialog aria-label={name} className="filter-dialog">
-        <div {...(onIsolate && isolateHandlers(onIsolate))}>
+        <div {...(onIsolate && !disabled && isolateHandlers(onIsolate))}>
           <ListBox
             aria-label={name}
             autoFocus
             selectionMode="multiple"
             selectedKeys={active}
+            disabledKeys={disabled ? options.map((o) => o.id) : []}
             onSelectionChange={(keys) =>
               onChange(new Set(keys === 'all' ? options.map((o) => o.id) : [...keys].map(String)))
             }
@@ -69,6 +84,7 @@ export function OptionsPopover({ name, options, active, onChange, onIsolate, ...
             ))}
           </ListBox>
         </div>
+        {footer && <div className="filter-footer">{footer}</div>}
       </Dialog>
     </Popover>
   )
