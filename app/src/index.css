@@ -951,6 +951,11 @@ a.button-secondary {
   content: none;
 }
 
+/* At the row's far end, whatever's in it */
+.series-clear {
+  margin-left: auto;
+}
+
 /* Not aria-pressed: the generators toggle's label already says Show or Hide */
 .series-button--neutral.is-active {
   background: var(--color-surface-muted);
