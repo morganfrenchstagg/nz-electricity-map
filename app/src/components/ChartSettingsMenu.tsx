@@ -19,11 +19,13 @@ interface SettingCheckboxProps {
   settings: ChartSettings
   onChange: (settings: ChartSettings) => void
   disabled?: boolean
+  // In place of the setting's own, where the menu it's in doesn't say what it's about
+  label?: string
 }
 
 // A chart setting's checkbox, for the gear's menu or a menu of what it's about
-export function SettingCheckbox({ setting, settings, onChange, disabled }: SettingCheckboxProps) {
-  const { label, checkbox, options } = CHART_SETTINGS[setting]
+export function SettingCheckbox({ setting, settings, onChange, disabled, label }: SettingCheckboxProps) {
+  const { label: settingLabel, checkbox, options } = CHART_SETTINGS[setting]
   return (
     <Checkbox
       className="checkbox"
@@ -36,7 +38,7 @@ export function SettingCheckbox({ setting, settings, onChange, disabled }: Setti
       <span className="checkbox-box" aria-hidden="true">
         ✓
       </span>
-      {label}
+      {label ?? settingLabel}
     </Checkbox>
   )
 }

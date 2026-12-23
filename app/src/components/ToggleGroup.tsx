@@ -11,6 +11,8 @@ interface ToggleOption {
   label: string
   // Label in the compact dropdown, where the neighbouring options aren't there to give it context
   menuLabel?: string
+  // Label on the compact dropdown's button when it's short, if not `label`
+  shortLabel?: string
   title?: string
   active: boolean
   onClick: () => void
@@ -20,6 +22,8 @@ interface ToggleGroupProps {
   options: ToggleOption[]
   // Render as a dropdown, for toolbars too narrow for the buttons
   compact?: boolean
+  // The dropdown's button has the option's label rather than its menuLabel, for toolbars narrower still
+  short?: boolean
   // Also how useCompactWhenOverflowing finds it to keep its focus between layouts
   ariaLabel: string
   // A last button of the caller's own, e.g. PeriodToggle's calendar. The dropdown leaves it out.
@@ -27,9 +31,9 @@ interface ToggleGroupProps {
 }
 
 // Segmented button group, e.g. Generation / Offers.
-export function ToggleGroup({ options, compact = false, ariaLabel, trail }: ToggleGroupProps) {
+export function ToggleGroup({ options, compact = false, short = false, ariaLabel, trail }: ToggleGroupProps) {
   // A single button stays a button: a one-option dropdown has nothing to choose from
-  if (compact && options.length > 1) return <ToggleDropdown options={options} ariaLabel={ariaLabel} />
+  if (compact && options.length > 1) return <ToggleDropdown options={options} short={short} ariaLabel={ariaLabel} />
 
   return (
     <div role="group" aria-label={ariaLabel} data-control={ariaLabel} className="toggle-group">
@@ -44,7 +48,7 @@ export function ToggleGroup({ options, compact = false, ariaLabel, trail }: Togg
 }
 
 // ToggleGroup's compact form: a button like CompareMenu's, opening a menu of the options
-function ToggleDropdown({ options, ariaLabel }: Pick<ToggleGroupProps, 'options' | 'ariaLabel'>) {
+function ToggleDropdown({ options, short, ariaLabel }: Pick<ToggleGroupProps, 'options' | 'short' | 'ariaLabel'>) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const active = options.find((o) => o.active)
@@ -67,7 +71,7 @@ function ToggleDropdown({ options, ariaLabel }: Pick<ToggleGroupProps, 'options'
         data-control={ariaLabel}
         className="dropdown-button"
       >
-        {activeLabel}
+        {short ? (active?.shortLabel ?? active?.label) : activeLabel}
         <span aria-hidden="true" className="dropdown-chevron">
           ▾
         </span>
@@ -106,6 +110,7 @@ interface PeriodToggleProps {
   dateMode: DateMode
   onSelect: (period: Period) => void
   compact?: boolean
+  short?: boolean
   // A date or range is picked, or being picked, with the date range picker
   customDates: boolean
   // The compact toolbar hides the calendar button, so its dropdown has an option to show it
@@ -121,6 +126,7 @@ export function PeriodToggle({
   dateMode,
   onSelect,
   compact = false,
+  short = false,
   customDates,
   onCustom,
   calendar,
@@ -134,8 +140,16 @@ export function PeriodToggle({
     active: !customDates && dateMode.kind === p.kind,
     onClick: () => onSelect(p.kind),
   }))
-  if (compact) options.push({ key: 'custom', label: 'Custom dates', active: customDates, onClick: onCustom })
-  return <ToggleGroup compact={compact} ariaLabel="Period" options={options} trail={calendar} />
+  if (compact) {
+    options.push({
+      key: 'custom',
+      label: 'Custom dates',
+      shortLabel: 'Custom',
+      active: customDates,
+      onClick: onCustom,
+    })
+  }
+  return <ToggleGroup compact={compact} short={short} ariaLabel="Period" options={options} trail={calendar} />
 }
 
 interface Aggregation<A extends string> {
