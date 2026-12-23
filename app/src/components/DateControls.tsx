@@ -82,6 +82,7 @@ export default function DateControls({
         dateMode={dateMode}
         onSelect={handlePeriodClick}
         compact={compact}
+        short={layout.shortLabels}
         customDates={customDates}
         onCustom={handleCustomClick}
         calendar={rangePicker}

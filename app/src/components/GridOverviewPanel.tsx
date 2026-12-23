@@ -62,6 +62,7 @@ import DateControls, { dateControlsKey } from './DateControls'
 import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 import { SettingCheckbox } from './ChartSettingsMenu'
 import ChartTools from './ChartTools'
+import FuelMenu from './FuelMenu'
 import Panel, { PanelToolbar, TitleButton } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
@@ -322,6 +323,10 @@ function demandOf(
   })
 }
 
+// Narrowest panel with a row of fuel buttons. On phones, and panels as narrow,
+// few of them would fit, so they're a dropdown in the toolbar instead (see FuelMenu).
+const FUEL_MENU_BELOW_PX = 480
+
 const DEMAND = 'Demand'
 const DEMAND_COLOUR = 'var(--color-reference)'
 // The tooltip's capacity or change column, set apart from the generation
@@ -411,7 +416,9 @@ export default function GridOverviewPanel({
   const [view, setView] = useState<View>('generation')
   const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const toolbar = useToolbarLayout(`${view} ${island} ${dateControlsKey(dateMode, compare)}`)
+  // On mobile the panel's always expanded, and its width the window's
+  const fuelMenu = (panel.isMobile || !panel.expanded) && panel.panelWidth < FUEL_MENU_BELOW_PX
+  const toolbar = useToolbarLayout(`${view} ${island} ${fuelMenu} ${dateControlsKey(dateMode, compare)}`)
 
   // The 90d, 1y and 5y views chart every node's MWh totals instead of the
   // 5-minute dispatch data, and All the national totals. Not fetched while the
@@ -664,6 +671,41 @@ export default function GridOverviewPanel({
   // The island's demand is charted over its generation, but not as a share of it
   const demandCharted = demand !== null && !proportion
   const shownDemand = demandCharted && demandShown ? demand : null
+
+  // Hides every fuel, or shows the default ones again once they all are
+  const cleared = activeFuels !== null && activeFuels.size === 0
+  const clearOrSelectAll = () => onActiveFuelsChange(cleared ? null : new Set())
+
+  // The fuel menu's options, in the buttons' order: each fuel's own, as the menu
+  // has no menus in it to pick either of a pair from, other than those charted as
+  // one. Solar set to be combined is one option even while it's hidden, so the
+  // options don't change as they're picked.
+  const bothSolars = [DISTRIBUTED_SOLAR_FUEL_CODE, 'SOL'].every((f) => fuels.includes(f))
+  const oneSolar = bothSolars && chartSettings.solar === 'combined'
+  const fuelOptions = seriesFuels
+    .filter((fuel) => !(oneSolar && fuel === DISTRIBUTED_SOLAR_FUEL_CODE))
+    .map((fuel) => {
+      const optionFuels = fuelsOf(fuel, fuels, oneSolar)
+      return {
+        id: fuel,
+        label: fuelLabel(fuel, island),
+        colour: fuelCodeColour(fuel),
+        fuels: optionFuels,
+        shown: optionFuels.some((f) => effectiveFuels.has(f)),
+        latest: latestOf(optionFuels),
+      }
+    })
+    .sort((a, b) => b.latest - a.latest)
+
+  function pickFuelOptions(picked: Set<string>) {
+    if (demandCharted) setDemandShown(picked.has(DEMAND))
+    const changed = fuelOptions.filter(({ id, shown }) => picked.has(id) !== shown)
+    if (changed.length === 0) return
+    showFuels(
+      changed.flatMap((option) => option.fuels),
+      new Set(changed.filter(({ id }) => picked.has(id)).flatMap((option) => option.fuels)),
+    )
+  }
 
   // The fuel of each wind and solar unit on the island shown, by node
   const curtailableFuelOf = useMemo(
@@ -1260,17 +1302,51 @@ export default function GridOverviewPanel({
           <>
             <ToggleGroup
               compact={toolbar.compactLead}
+              short={toolbar.shortLabels}
               ariaLabel="Island"
               options={(['all', 'NI', 'SI'] as const).map((opt) => ({
                 key: opt,
                 label: opt === 'all' ? 'All' : opt === 'NI' ? 'North Island' : 'South Island',
                 menuLabel: opt === 'all' ? 'All islands' : undefined,
+                shortLabel: opt === 'all' ? 'NZ' : opt,
                 active: island === opt,
                 onClick: () => setIsland(opt),
               }))}
             />
             {!toolbar.compactLead && <div className="divider" />}
           </>
+        )}
+        {fuelMenu && view === 'generation' && (
+          <FuelMenu
+            options={[...(demandCharted ? [{ id: DEMAND, label: DEMAND, colour: DEMAND_COLOUR }] : []), ...fuelOptions]}
+            shown={
+              new Set([
+                ...(shownDemand ? [DEMAND] : []),
+                ...fuelOptions.filter((option) => option.shown).map(({ id }) => id),
+              ])
+            }
+            onChange={pickFuelOptions}
+            onIsolate={(id) => {
+              const option = fuelOptions.find((o) => o.id === id)
+              if (option) isolateFuels(option.fuels)
+            }}
+            filtered={activeFuels !== null || (demandCharted && !demandShown)}
+            cleared={cleared}
+            onClear={clearOrSelectAll}
+            iconOnly={toolbar.shortLabels}
+            footer={
+              bothSolars && (
+                <SettingCheckbox
+                  setting="solar"
+                  label="Combine solar"
+                  settings={chartSettings}
+                  onChange={onChartSettingsChange}
+                  // There's nothing to combine with only one showing
+                  disabled={![DISTRIBUTED_SOLAR_FUEL_CODE, 'SOL'].every((f) => effectiveFuels.has(f))}
+                />
+              )
+            }
+          />
         )}
         <DateControls
           dateMode={dateMode}
@@ -1307,7 +1383,7 @@ export default function GridOverviewPanel({
       </PanelToolbar>
 
       {/* Fuel pills. The renewable share is of every fuel, whichever are shown. */}
-      {view === 'generation' && fuels.length > 0 && (
+      {view === 'generation' && !fuelMenu && fuels.length > 0 && (
         <div className="section">
           <SeriesButtonRow
             lead={[
@@ -1329,13 +1405,7 @@ export default function GridOverviewPanel({
             items={fuelButtons.map(({ button }) => button)}
             // The only one showing isn't left behind "+N more"
             keep={activeButtons.length === 1 ? activeButtons[0].button.key : undefined}
-            trail={[
-              <ClearButton
-                key="clear"
-                cleared={activeFuels !== null && activeFuels.size === 0}
-                onClick={() => onActiveFuelsChange(activeFuels !== null && activeFuels.size === 0 ? null : new Set())}
-              />,
-            ]}
+            trail={[<ClearButton key="clear" cleared={cleared} onClick={clearOrSelectAll} />]}
           />
         </div>
       )}

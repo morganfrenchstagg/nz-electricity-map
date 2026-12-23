@@ -4,7 +4,7 @@ import { useCompactLevel } from './useCompactWhenOverflowing'
 // narrows, so the period's buttons last as long as they can. "Last updated" is
 // the first to go, by CSS alone (see .toolbar-status), then in turn:
 export function useToolbarLayout(contents: string) {
-  const [toolbarRef, level] = useCompactLevel<HTMLDivElement>(5, contents)
+  const [toolbarRef, level] = useCompactLevel<HTMLDivElement>(6, contents)
   return {
     toolbarRef,
     // The toggle before the dates, e.g. the island's, is a dropdown
@@ -15,8 +15,10 @@ export function useToolbarLayout(contents: string) {
     compactDates: level >= 3,
     // The compare button is just its icon
     compactCompare: level >= 4,
+    // The dropdowns before the compare button have their shortest labels, or an icon
+    shortLabels: level >= 5,
     // Out of things to give up, so it wraps
-    wrap: level >= 5,
+    wrap: level >= 6,
   }
 }
 
