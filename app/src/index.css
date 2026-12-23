@@ -150,6 +150,8 @@ body {
 }
 
 .section--toolbar {
+  /* For .toolbar-progress */
+  position: relative;
   padding-block: var(--space-sm);
 }
 
@@ -260,6 +262,8 @@ body {
 
 .popover {
   position: absolute;
+  /* React Aria caps its height to the room there is, e.g. on a phone on its side */
+  overflow: auto;
   padding: var(--space-sm) 0;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -350,7 +354,65 @@ a.button-secondary {
   cursor: default;
 }
 
-/* The buttons at the end of a panel's toolbar, under the header's Close, e.g. ChartDownloadButton and ChartSettingsMenu's gear */
+/* DateControls' "Last updated", or Loading, in the room left between the
+   controls and the buttons at the toolbar's end. Always keeps enough for
+   Loading, so the controls don't change as it comes and goes. Text that doesn't
+   fit wraps to a second line, under a first of just the ::before, and is clipped. */
+.toolbar-status {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  min-width: 56px;
+  height: 20px;
+  overflow: hidden;
+}
+
+.toolbar-status::before {
+  width: 0;
+  height: 100%;
+  content: '';
+}
+
+.toolbar-last-updated {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  white-space: nowrap;
+}
+
+/* Loading in the compact toolbar: a bar sliding along its bottom edge. No box
+   of its own, which would take up a gap in the toolbar. */
+.toolbar-progress {
+  display: contents;
+}
+
+.toolbar-progress::after {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(var(--color-accent), var(--color-accent)) no-repeat -50% 0 / 33% 100%;
+  content: '';
+  animation: toolbar-progress 1.2s ease-in-out infinite;
+}
+
+@keyframes toolbar-progress {
+  to {
+    background-position-x: 150%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar-progress::after {
+    background-size: 100% 100%;
+    animation: none;
+  }
+}
+
+/* ChartTools, at the end of a panel's toolbar */
 .toolbar-end {
   display: flex;
   gap: var(--space-xs);
@@ -430,8 +492,8 @@ a.button-secondary {
   background: var(--color-surface-muted);
 }
 
-/* CompareMenu's button, after the period toggle. As tall as a ToggleGroup. */
-.compare-button {
+/* CompareMenu's button, and ToggleGroup's compact form. As tall as a ToggleGroup. */
+.dropdown-button {
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -447,27 +509,27 @@ a.button-secondary {
   cursor: pointer;
 }
 
-.compare-button[data-hovered],
-.compare-button[aria-expanded='true'] {
+.dropdown-button[data-hovered],
+.dropdown-button[aria-expanded='true'] {
   background: var(--color-surface-muted);
 }
 
-.compare-button.is-active {
+.dropdown-button.is-active {
   border-color: var(--color-accent-muted);
   background: var(--color-accent-subtle);
   color: var(--color-accent-text);
 }
 
-.compare-button[data-disabled] {
+.dropdown-button[data-disabled] {
   color: var(--color-text-disabled);
   cursor: default;
 }
 
-.compare-button[data-focus-visible] {
+.dropdown-button[data-focus-visible] {
   outline: 2px solid var(--color-accent);
 }
 
-.compare-chevron {
+.dropdown-chevron {
   color: var(--color-text-faint);
   font-size: var(--font-size-xs);
 }
@@ -476,12 +538,17 @@ a.button-secondary {
   outline: none;
 }
 
-.compare-options {
-  min-width: 260px;
+.dropdown-options {
+  min-width: 140px;
   outline: none;
 }
 
-.compare-options .menu-item {
+/* Room for each choice's dates */
+.compare-options {
+  min-width: 260px;
+}
+
+.dropdown-options .menu-item {
   justify-content: space-between;
   gap: var(--space-xl);
   color: var(--color-text);
@@ -489,22 +556,22 @@ a.button-secondary {
   outline: none;
 }
 
-.compare-options .menu-item[data-hovered],
-.compare-options .menu-item[data-focused] {
+.dropdown-options .menu-item[data-hovered],
+.dropdown-options .menu-item[data-focused] {
   background: var(--color-surface-hover);
 }
 
-.compare-options .menu-item[data-selected] {
+.dropdown-options .menu-item[data-selected] {
   background: var(--color-accent-subtle);
   color: var(--color-accent-text);
 }
 
-.compare-options .menu-item[data-disabled] {
+.dropdown-options .menu-item[data-disabled] {
   color: var(--color-text-disabled);
   cursor: default;
 }
 
-.compare-options .menu-item[data-focus-visible] {
+.dropdown-options .menu-item[data-focus-visible] {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
 }
@@ -612,7 +679,7 @@ a.button-secondary {
   font-size: var(--font-size-sm);
 }
 
-/* ToggleGroup's compact form */
+/* A native dropdown, e.g. the calendars' months and years */
 .toggle-select {
   flex-shrink: 0;
   padding: var(--space-2xs) var(--space-xs);
@@ -1415,7 +1482,7 @@ a.button-secondary {
     .icon-button,
     .toggle-group > :is(button, a),
     .toggle-select,
-    .compare-button,
+    .dropdown-button,
     .stepper-button,
     .search-input,
     .filter,

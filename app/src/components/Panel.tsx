@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components'
+import type { ToolbarLayout } from '../hooks/useToolbarLayout'
 import { setTheme, useTheme } from '../theme'
 
 const InfoModal = lazy(() => import('./InfoModal'))
@@ -179,23 +180,14 @@ export function TitleButton({ onClick, children }: { onClick: () => void; childr
   )
 }
 
-// The row of controls under the header. When it's too narrow for one line
-// (see useCompactWhenOverflowing, which measures it through toolbarRef), the
-// panel switches its toggles to dropdowns and the row wraps.
-export function PanelToolbar({
-  toolbarRef,
-  compact,
-  children,
-}: {
-  toolbarRef: Ref<HTMLDivElement>
-  compact: boolean
-  children: ReactNode
-}) {
+// The row of controls under the header, which the panel makes more compact as
+// it narrows (see useToolbarLayout, which measures it)
+export function PanelToolbar({ layout, children }: { layout: ToolbarLayout; children: ReactNode }) {
   return (
     <div
-      ref={toolbarRef}
+      ref={layout.toolbarRef}
       className="section section--toolbar"
-      style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: compact ? 'wrap' : 'nowrap' }}
+      style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: layout.wrap ? 'wrap' : 'nowrap' }}
     >
       {children}
     </div>

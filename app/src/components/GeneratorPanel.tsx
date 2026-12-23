@@ -24,12 +24,12 @@ import { ToggleGroup } from './ToggleGroup'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
+import { useToolbarLayout } from '../hooks/useToolbarLayout'
 import { offersIsoDate, useOffers, useOffersDispatch, tradingPeriodLabel } from '../hooks/useOffers'
 import type { ViewMode } from '../hooks/useUrlState'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import DateControls, { dateControlsKey } from './DateControls'
-import ChartSettingsMenu from './ChartSettingsMenu'
-import ChartDownloadButton from './ChartDownloadButton'
+import ChartTools from './ChartTools'
 import { DatePicker } from './LazyDatePickers'
 import { ChartMessage, NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
@@ -112,10 +112,7 @@ export default function GeneratorPanel({
   const lastUpdated = useLastUpdated(recentData, dateMode)
   // A narrow panel's header menu has Clear, rather than the title
   const headerMenu = hasHeaderMenu(panel)
-  // The toolbar collapses to dropdowns when too narrow
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(
-    viewMode === 'offers' ? viewMode : dateControlsKey(dateMode, compare),
-  )
+  const toolbar = useToolbarLayout(viewMode === 'offers' ? viewMode : dateControlsKey(dateMode, compare))
 
   // The period is read as the adapter's made, so live views' capacity keeps up with the outages polled
   const adapter = useMemo(
@@ -203,7 +200,7 @@ export default function GeneratorPanel({
     [maxTradingPeriod, periodDate],
   )
 
-  const datePicker = useDateRangePicker(dateMode, onDateModeChange, compactToolbar)
+  const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
   const {
     fromDate,
     setFromDate,
@@ -813,9 +810,9 @@ export default function GeneratorPanel({
       headerRef={headerRef}
       actions={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
     >
-      <PanelToolbar toolbarRef={toolbarRef} compact={compactToolbar}>
+      <PanelToolbar layout={toolbar}>
         <ToggleGroup
-          compact={compactToolbar}
+          compact={toolbar.compactLead}
           ariaLabel="View"
           options={[
             {
@@ -832,21 +829,21 @@ export default function GeneratorPanel({
             },
           ]}
         />
-        {!compactToolbar && <div className="divider" />}
+        {!toolbar.compactLead && <div className="divider" />}
         {viewMode === 'offers' ? (
           <>
             <ToggleGroup
-              compact={compactToolbar}
+              compact={toolbar.compactDates}
               ariaLabel="Offers date"
               options={[
                 { key: 'latest', label: 'Latest', active: !customDates, onClick: () => handlePeriodClick('today') },
                 // The compact toolbar hides the date input, so its dropdown has an option to show it
-                ...(compactToolbar
+                ...(toolbar.compactDates
                   ? [{ key: 'custom', label: 'Custom date', active: customDates, onClick: handleCustomClick }]
                   : []),
               ]}
             />
-            {!compactToolbar && <div className="divider" />}
+            {!toolbar.compactDates && <div className="divider" />}
             {showDateInputs && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                 <DatePicker
@@ -862,7 +859,7 @@ export default function GeneratorPanel({
             )}
 
             {/* Trading period stepper */}
-            {!compactToolbar && <div className="divider" />}
+            {!toolbar.compactDates && <div className="divider" />}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
               <button
                 onClick={() => onTradingPeriodChange(Math.max(1, tradingPeriod - 1))}
@@ -906,7 +903,7 @@ export default function GeneratorPanel({
             picker={datePicker}
             compare={compare}
             onCompareChange={onCompareChange}
-            compact={compactToolbar}
+            layout={toolbar}
             lastUpdated={lastUpdated}
             loading={dataLoading || priorNode.loading || curtailmentLoading}
             error={dataError}
@@ -914,22 +911,24 @@ export default function GeneratorPanel({
             empty={allCodes.length === 0}
           />
         )}
-        {/* At the toolbar's end, under the header's Close. The Offers chart doesn't follow the settings, or download. */}
+        {/* The Offers chart doesn't follow the settings, or download */}
         {viewMode === 'generation' && (
-          <div className="toolbar-end">
-            <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
-            <ChartSettingsMenu
-              settings={chartSettings}
-              onChange={onChartSettingsChange}
-              offered={curtailedCharted ? ['chartType', 'curtailed'] : ['chartType']}
-            />
-          </div>
+          <ChartTools
+            collapsed={toolbar.collapseTools}
+            download={{ options: chartOptions, unit: chart?.unit, period: aggregatePeriod }}
+            settings={{
+              settings: chartSettings,
+              onChange: onChartSettingsChange,
+              offered: curtailedCharted ? ['chartType', 'curtailed'] : ['chartType'],
+            }}
+          />
         )}
       </PanelToolbar>
 
       {unitButtons.length > 0 && (
         <div className="section">
           <SeriesButtonRow
+            noun="units"
             items={unitButtons}
             trail={[<ClearButton key="clear" cleared={nothingSelected} onClick={clearOrSelectAll} />]}
           />

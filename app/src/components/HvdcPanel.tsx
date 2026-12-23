@@ -4,12 +4,13 @@ import { isAggregateMode } from '../hooks/useDispatchData'
 import { aggregatePeriodOf, useAggregates } from '../hooks/useAggregates'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
+import { useToolbarLayout } from '../hooks/useToolbarLayout'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { hvdcChartOptions, hvdcEnergyChartOptions, hvdcEnergyUnit } from '../utils/hvdcChart'
 import { MW_UNIT } from '../utils/format'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
 import DateControls, { dateControlsKey } from './DateControls'
-import ChartDownloadButton from './ChartDownloadButton'
+import ChartTools from './ChartTools'
 import { CompareLegend } from './CompareMenu'
 import { NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
@@ -37,10 +38,10 @@ export default function HvdcPanel({
   ...panel
 }: Props) {
   const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>()
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(dateControlsKey(dateMode, compare))
+  const toolbar = useToolbarLayout(dateControlsKey(dateMode, compare))
   const headerMenu = hasHeaderMenu(panel)
   const lastUpdated = useLastUpdated(recentData, dateMode)
-  const datePicker = useDateRangePicker(dateMode, onDateModeChange, compactToolbar)
+  const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
 
   // Every node's totals, as GridOverviewPanel fetches, so a view it's been on is
   // already cached. The HVDC's come with them.
@@ -90,22 +91,23 @@ export default function HvdcPanel({
       headerRef={headerRef}
       actions={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
     >
-      <PanelToolbar toolbarRef={toolbarRef} compact={compactToolbar}>
+      <PanelToolbar layout={toolbar}>
         <DateControls
           dateMode={dateMode}
           picker={datePicker}
           compare={compare}
           onCompareChange={onCompareChange}
-          compact={compactToolbar}
+          layout={toolbar}
           lastUpdated={lastUpdated}
           loading={dataLoading || priorLoading}
           error={dataError}
           priorError={priorError}
           empty={!chartOptions}
         />
-        <div className="toolbar-end">
-          <ChartDownloadButton options={chartOptions} unit={unit} period={aggregatePeriod} />
-        </div>
+        <ChartTools
+          collapsed={toolbar.collapseTools}
+          download={{ options: chartOptions, unit, period: aggregatePeriod }}
+        />
       </PanelToolbar>
 
       {/* Chart area */}

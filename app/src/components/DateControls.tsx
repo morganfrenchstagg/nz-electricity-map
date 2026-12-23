@@ -2,6 +2,7 @@ import { isAggregateMode, MAX_RANGE_DAYS } from '../hooks/useDispatchData'
 import type { DateMode } from '../hooks/useDispatchData'
 import { FIRST_DAY, yesterdayNZ } from '../hooks/useAggregates'
 import type { useDateRangePicker } from '../hooks/useDateRangePicker'
+import type { ToolbarLayout } from '../hooks/useToolbarLayout'
 import type { Compare } from '../utils/compare'
 import { AggregationToggle, PeriodToggle } from './ToggleGroup'
 import { DateRangePicker } from './LazyDatePickers'
@@ -13,8 +14,7 @@ interface Props {
   // The earlier period the view is compared with (see CompareMenu)
   compare: Compare | null
   onCompareChange: (compare: Compare | null) => void
-  // The toolbar's compact layout (see PanelToolbar)
-  compact: boolean
+  layout: ToolbarLayout
   lastUpdated: string | null
   loading: boolean
   error: string | null
@@ -26,9 +26,9 @@ interface Props {
   national?: boolean
 }
 
-// Names the controls the toolbar has for a view, for useCompactWhenOverflowing
+// Names the controls the toolbar has for a view, for useToolbarLayout
 export function dateControlsKey(dateMode: DateMode, compare: Compare | null): string {
-  return `${dateMode.kind}${compare ? ' compared' : ''}`
+  return `${dateMode.kind} ${isAggregateMode(dateMode) ? dateMode.aggregation : ''} ${compare ?? ''}`
 }
 
 // The period toggle with its date range picker's calendar button (and the 90d,
@@ -39,7 +39,7 @@ export default function DateControls({
   picker,
   compare,
   onCompareChange,
-  compact,
+  layout,
   lastUpdated,
   loading,
   error,
@@ -59,6 +59,7 @@ export default function DateControls({
     handleAggregationClick,
     handleCustomClick,
   } = picker
+  const compact = layout.compactDates
 
   const rangePicker = (
     <DateRangePicker
@@ -86,7 +87,11 @@ export default function DateControls({
         calendar={rangePicker}
         national={national}
       />
-      {compact && showDateInputs && <div className="toggle-group">{rangePicker}</div>}
+      {compact && showDateInputs && (
+        <div data-transient className="toggle-group">
+          {rangePicker}
+        </div>
+      )}
       {isAggregateMode(dateMode) && !customDates && (
         <AggregationToggle
           dateMode={dateMode}
@@ -95,23 +100,41 @@ export default function DateControls({
           national={national}
         />
       )}
-      <CompareMenu dateMode={dateMode} compare={compare} onCompareChange={onCompareChange} compact={compact} />
-      {/* Left out of the compact toolbar, where it would take a line of its own */}
-      {lastUpdated && !loading && !compact && (
-        <>
-          <div className="divider" />
-          <span className="status-text" style={{ marginLeft: 4 }}>
-            {lastUpdated}
-          </span>
-        </>
+      <CompareMenu
+        dateMode={dateMode}
+        compare={compare}
+        onCompareChange={onCompareChange}
+        iconOnly={layout.compactCompare}
+      />
+      {compact ? (
+        // No room to spare for text that comes and goes, so a bar along the toolbar's edge
+        loading && <div role="progressbar" aria-label="Loading" className="toolbar-progress" />
+      ) : (
+        <div className="toolbar-status">
+          {loading ? (
+            <span className="status-text">Loading…</span>
+          ) : (
+            // Once gone it stays gone, rather than coming back in the room a dropdown frees
+            lastUpdated &&
+            !layout.compactLead && (
+              <div className="toolbar-last-updated">
+                <div className="divider" />
+                <span className="status-text">{lastUpdated}</span>
+              </div>
+            )
+          )}
+        </div>
       )}
-      {loading && (
-        <span data-transient className="status-text">
-          Loading…
+      {error && !empty && (
+        <span data-transient className="status-text is-error">
+          Failed to load data
         </span>
       )}
-      {error && !empty && <span className="status-text is-error">Failed to load data</span>}
-      {priorError && !error && <span className="status-text is-error">Couldn't load the comparison</span>}
+      {priorError && !error && (
+        <span data-transient className="status-text is-error">
+          Couldn't load the comparison
+        </span>
+      )}
     </>
   )
 }

@@ -1,4 +1,7 @@
+import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components'
 import type { AggregateMode, AllAggregation, DateMode, FiveYearAggregation } from '../hooks/useDispatchData'
 import { NATIONAL_FIRST_YEAR } from '../hooks/useAggregates'
 import type { NationalAggregation } from '../hooks/useAggregates'
@@ -17,7 +20,8 @@ interface ToggleGroupProps {
   options: ToggleOption[]
   // Render as a dropdown, for toolbars too narrow for the buttons
   compact?: boolean
-  ariaLabel?: string
+  // Also how useCompactWhenOverflowing finds it to keep its focus between layouts
+  ariaLabel: string
   // A last button of the caller's own, e.g. PeriodToggle's calendar. The dropdown leaves it out.
   trail?: ReactNode
 }
@@ -25,26 +29,10 @@ interface ToggleGroupProps {
 // Segmented button group, e.g. Generation / Offers.
 export function ToggleGroup({ options, compact = false, ariaLabel, trail }: ToggleGroupProps) {
   // A single button stays a button: a one-option dropdown has nothing to choose from
-  if (compact && options.length > 1) {
-    const active = options.find((o) => o.active)
-    return (
-      <select
-        value={active?.key ?? ''}
-        onChange={(e) => options.find((o) => o.key === e.target.value)?.onClick()}
-        aria-label={ariaLabel}
-        className="toggle-select"
-      >
-        {options.map((o) => (
-          <option key={o.key} value={o.key} title={o.title}>
-            {o.menuLabel ?? o.label}
-          </option>
-        ))}
-      </select>
-    )
-  }
+  if (compact && options.length > 1) return <ToggleDropdown options={options} ariaLabel={ariaLabel} />
 
   return (
-    <div role="group" aria-label={ariaLabel} className="toggle-group">
+    <div role="group" aria-label={ariaLabel} data-control={ariaLabel} className="toggle-group">
       {options.map((o) => (
         <button key={o.key} onClick={o.onClick} title={o.title} aria-pressed={o.active}>
           {o.label}
@@ -52,6 +40,54 @@ export function ToggleGroup({ options, compact = false, ariaLabel, trail }: Togg
       ))}
       {trail}
     </div>
+  )
+}
+
+// ToggleGroup's compact form: a button like CompareMenu's, opening a menu of the options
+function ToggleDropdown({ options, ariaLabel }: Pick<ToggleGroupProps, 'options' | 'ariaLabel'>) {
+  const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const active = options.find((o) => o.active)
+  const activeLabel = active?.menuLabel ?? active?.label ?? ''
+
+  function select(option: ToggleOption) {
+    // Closed, with focus back on the button, before the choice is made: that can
+    // swap the toolbar's layout, which only moves focus on from a control that
+    // has it (see useCompactWhenOverflowing), or open the date picker
+    flushSync(() => setOpen(false))
+    buttonRef.current?.focus()
+    option.onClick()
+  }
+
+  return (
+    <MenuTrigger isOpen={open} onOpenChange={setOpen}>
+      <Button
+        ref={buttonRef}
+        aria-label={`${ariaLabel}: ${activeLabel}`}
+        data-control={ariaLabel}
+        className="dropdown-button"
+      >
+        {activeLabel}
+        <span aria-hidden="true" className="dropdown-chevron">
+          ▾
+        </span>
+      </Button>
+      <Popover placement="bottom start" offset={4} className="popover">
+        <Menu
+          aria-label={ariaLabel}
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={active ? [active.key] : []}
+          className="dropdown-options"
+        >
+          {options.map((o) => (
+            <MenuItem key={o.key} id={o.key} onAction={() => select(o)} className="menu-item">
+              {o.menuLabel ?? o.label}
+            </MenuItem>
+          ))}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   )
 }
 

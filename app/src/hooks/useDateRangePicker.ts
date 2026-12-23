@@ -31,8 +31,8 @@ export function dateRangeError(from: string, to: string): string | null {
 }
 
 // The state behind DateControls' period toggle and date range picker, in
-// every panel's toolbar. `compact` is the toolbar's collapsed layout (see
-// useCompactWhenOverflowing), which hides the picker until it's in use.
+// every panel's toolbar. `compact` is while the period toggle is a dropdown (see
+// useToolbarLayout), which hides the picker until it's in use.
 export function useDateRangePicker(dateMode: DateMode, onDateModeChange: (m: DateMode) => void, compact: boolean) {
   // Date picker local state — initialized from dateMode prop (which may come from URL).
   // A single day leaves toDate empty.
