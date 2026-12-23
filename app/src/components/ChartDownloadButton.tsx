@@ -12,23 +12,25 @@ interface Props {
   unit: DisplayUnit | undefined
   // The span each of an aggregate view's totals covers, null for dispatch data
   period: AggregatePeriod | null
+  // With its label, as in ChartSettingsMenu, rather than a tooltip of it
+  labelled?: boolean
 }
 
 // A button, for the end of a panel's toolbar, that saves the chart's data as
 // it's charted to a CSV file (see chartCsv)
-export default function ChartDownloadButton({ options, unit, period }: Props) {
-  return (
-    <WithTooltip label="Download CSV">
-      <Button
-        aria-label="Download CSV"
-        className="icon-button"
-        isDisabled={!options || !unit}
-        onPress={() => options && unit && downloadCsv(chartCsv(options, unit.label, period))}
-      >
-        <DownloadIcon />
-      </Button>
-    </WithTooltip>
+export default function ChartDownloadButton({ options, unit, period, labelled = false }: Props) {
+  const button = (
+    <Button
+      aria-label="Download CSV"
+      className={labelled ? 'dropdown-button' : 'icon-button'}
+      isDisabled={!options || !unit}
+      onPress={() => options && unit && downloadCsv(chartCsv(options, unit.label, period))}
+    >
+      <DownloadIcon />
+      {labelled && 'Download CSV'}
+    </Button>
   )
+  return labelled ? button : <WithTooltip label="Download CSV">{button}</WithTooltip>
 }
 
 function DownloadIcon() {

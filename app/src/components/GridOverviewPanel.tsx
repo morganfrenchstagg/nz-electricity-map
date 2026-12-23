@@ -1,6 +1,5 @@
 import { useState, useMemo, useCallback, lazy, Suspense } from 'react'
 import { HighchartsReact } from 'highcharts-react-official'
-import { ToggleButton } from 'react-aria-components'
 import Highcharts from 'highcharts'
 import { isAggregateMode, isLiveMode, periodOf } from '../hooks/useDispatchData'
 import type { DateMode } from '../hooks/useDispatchData'
@@ -55,15 +54,13 @@ import type { DisplayUnit } from '../utils/format'
 import type { ChartSettings } from '../utils/chartSettings'
 import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { useLastUpdated } from '../hooks/useLastUpdated'
-import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
+import { useToolbarLayout } from '../hooks/useToolbarLayout'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
 import SeriesButtonRow, { ClearButton, SeriesButton, SeriesGroupButton } from './SeriesButtonRow'
 import { ToggleGroup } from './ToggleGroup'
 import DateControls, { dateControlsKey } from './DateControls'
 import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
-import ChartSettingsMenu from './ChartSettingsMenu'
-import WithTooltip from './WithTooltip'
-import ChartDownloadButton from './ChartDownloadButton'
+import ChartTools from './ChartTools'
 import Panel, { PanelToolbar, TitleButton } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
@@ -413,9 +410,7 @@ export default function GridOverviewPanel({
   const [view, setView] = useState<View>('generation')
   const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(
-    `${view} ${dateControlsKey(dateMode, compare)}`,
-  )
+  const toolbar = useToolbarLayout(`${view} ${island} ${dateControlsKey(dateMode, compare)}`)
 
   // The 90d, 1y and 5y views chart every node's MWh totals instead of the
   // 5-minute dispatch data, and All the national totals. Not fetched while the
@@ -465,7 +460,7 @@ export default function GridOverviewPanel({
   const solarEnergyFiles = shown?.solarEnergy
   const curtailment = shown?.curtailment ?? null
 
-  const datePicker = useDateRangePicker(dateMode, onDateModeChange, compactToolbar)
+  const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
 
   // The GXPs on the island shown, for its distributed solar estimate
   const includeGxp = useMemo(() => {
@@ -1232,11 +1227,11 @@ export default function GridOverviewPanel({
       </Suspense>
 
       {/* Island + date picker toolbar */}
-      <PanelToolbar toolbarRef={toolbarRef} compact={compactToolbar}>
+      <PanelToolbar layout={toolbar}>
         {!national && (
           <>
             <ToggleGroup
-              compact={compactToolbar}
+              compact={toolbar.compactLead}
               ariaLabel="Island"
               options={(['all', 'NI', 'SI'] as const).map((opt) => ({
                 key: opt,
@@ -1246,7 +1241,7 @@ export default function GridOverviewPanel({
                 onClick: () => setIsland(opt),
               }))}
             />
-            {!compactToolbar && <div className="divider" />}
+            {!toolbar.compactLead && <div className="divider" />}
           </>
         )}
         <DateControls
@@ -1254,7 +1249,7 @@ export default function GridOverviewPanel({
           picker={datePicker}
           compare={compare}
           onCompareChange={onCompareChange}
-          compact={compactToolbar}
+          layout={toolbar}
           lastUpdated={lastUpdated}
           loading={dataLoading || waitingForSolar || priorLoading || curtailmentLoading}
           error={dataError}
@@ -1262,29 +1257,25 @@ export default function GridOverviewPanel({
           empty={!data}
           national={national}
         />
-        {/* At the toolbar's end, under the header's Close. The renewables chart doesn't follow the settings. */}
-        <div className="toolbar-end">
-          <WithTooltip label="Renewable share">
-            <ToggleButton
-              aria-label="Renewable share"
-              className="icon-button"
-              isSelected={view === 'renewables'}
-              onChange={(on) => setView(on ? 'renewables' : 'generation')}
-            >
-              <LeafIcon />
-            </ToggleButton>
-          </WithTooltip>
-          <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
-          {view === 'generation' && (
-            <ChartSettingsMenu
-              settings={chartSettings}
-              onChange={onChartSettingsChange}
-              offered={
-                curtailedCharted ? ['chartType', 'solar', 'fossil', 'curtailed'] : ['chartType', 'solar', 'fossil']
-              }
-            />
-          )}
-        </div>
+        <ChartTools
+          collapsed={toolbar.collapseTools}
+          download={{ options: chartOptions, unit: chart?.unit, period: aggregatePeriod }}
+          settings={{
+            settings: chartSettings,
+            onChange: onChartSettingsChange,
+            // The renewables chart doesn't follow them
+            offered:
+              view === 'renewables'
+                ? []
+                : curtailedCharted
+                  ? ['chartType', 'solar', 'fossil', 'curtailed']
+                  : ['chartType', 'solar', 'fossil'],
+          }}
+          renewables={{
+            shown: view === 'renewables',
+            onChange: (shown) => setView(shown ? 'renewables' : 'generation'),
+          }}
+        />
       </PanelToolbar>
 
       {/* Fuel pills. The renewable share is of every fuel, whichever are shown. */}
@@ -1306,6 +1297,7 @@ export default function GridOverviewPanel({
                 : []),
               ...(demandCharted ? [<div key="divider" className="divider" />] : []),
             ]}
+            noun="fuels"
             items={fuelButtons}
             trail={[
               <ClearButton
@@ -1375,23 +1367,5 @@ export default function GridOverviewPanel({
         )}
       </div>
     </Panel>
-  )
-}
-
-function LeafIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 13C3 7 7 3 13.5 2.5 13 9 9 13 3 13zM3 13l5.5-5.5" />
-    </svg>
   )
 }

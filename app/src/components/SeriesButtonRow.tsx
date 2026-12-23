@@ -144,13 +144,16 @@ interface Props {
   lead?: ReactElement[]
   // As many as fit on one line after the lead; the rest collapse behind "+N more"
   items: ReactElement[]
+  // What the items are, e.g. "fuels", to count them by once none fit
+  noun: string
   // Always shown, at the end of the row (after "+N more")
   trail?: ReactElement[]
 }
 
 // A row of series buttons that never overflows its width: whatever doesn't fit
 // on one line goes behind a "+N more" button, which expands the row to wrap.
-export default function SeriesButtonRow({ lead = [], items, trail = [] }: Props) {
+// With room for only one, they all do.
+export default function SeriesButtonRow({ lead = [], items, noun, trail = [] }: Props) {
   const rowRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const [fitCount, setFitCount] = useState(items.length)
@@ -183,7 +186,8 @@ export default function SeriesButtonRow({ lead = [], items, trail = [] }: Props)
         ]) > available
       )
         count--
-      setFitCount(count)
+      // One on its own says little about the rest, so it joins them
+      setFitCount(count === 1 && itemWidths.length > 1 ? 0 : count)
     }
     updateFitRef.current()
   })
@@ -204,7 +208,7 @@ export default function SeriesButtonRow({ lead = [], items, trail = [] }: Props)
       {expanded || hiddenCount <= 0 ? items : items.slice(0, fitCount)}
       {hiddenCount > 0 && (
         <button onClick={() => setExpanded((v) => !v)} className={NEUTRAL_CLASS}>
-          {expanded ? 'Show fewer ▲' : `+${hiddenCount} more ▼`}
+          {expanded ? 'Show fewer ▲' : fitCount === 0 ? `${hiddenCount} ${noun} ▼` : `+${hiddenCount} more ▼`}
         </button>
       )}
       {trail}

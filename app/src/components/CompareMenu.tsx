@@ -13,7 +13,6 @@ import {
 } from '../utils/compare'
 import type { Compare, CompareOption, PriorPeriod } from '../utils/compare'
 import { CompareCalendar } from './LazyDatePickers'
-import { CalendarIcon } from './dateLabels'
 
 const OFF = 'off'
 
@@ -21,16 +20,15 @@ interface Props {
   dateMode: DateMode
   compare: Compare | null
   onCompareChange: (compare: Compare | null) => void
-  // The toolbar's compact layout, where it's a dropdown (see PanelToolbar)
-  compact: boolean
+  // Just its icon, in a toolbar too narrow for its label (see useToolbarLayout)
+  iconOnly: boolean
 }
 
 // The button after the period toggle that compares the view with an earlier
 // period, charted as dotted lines (see utils/compare). It opens a list of the
 // view's choices, each with the dates it compares with, and a calendar to
-// pick a custom start from. The compact toolbar has a dropdown in its place,
-// with a calendar button beside it while a custom start is picked.
-export default function CompareMenu({ dateMode, compare, onCompareChange, compact }: Props) {
+// pick a custom start from.
+export default function CompareMenu({ dateMode, compare, onCompareChange, iconOnly }: Props) {
   const [open, setOpen] = useState(false)
   const options = compareOptions(dateMode)
   const period = priorPeriod(dateMode, compare)
@@ -63,56 +61,24 @@ export default function CompareMenu({ dateMode, compare, onCompareChange, compac
 
   if (options.length === 0) {
     return (
-      <Button isDisabled aria-label="Compare: All has no earlier period" className="compare-button">
+      <Button isDisabled aria-label="Compare: All has no earlier period" className="dropdown-button">
         <CompareIcon />
-        Compare
+        {!iconOnly && 'Compare'}
       </Button>
     )
   }
 
-  if (compact) {
-    return (
-      <>
-        <select
-          value={selected}
-          onChange={(e) => {
-            select(e.target.value)
-            if (e.target.value === 'custom') setOpen(true)
-          }}
-          aria-label="Compare with"
-          className="toggle-select"
-        >
-          {/* Says Compare while nothing is, as the button does; once something is, it's how to turn it off */}
-          <option value={OFF}>{selected === OFF ? 'Compare' : 'No comparison'}</option>
-          {options.map((o) => (
-            <option key={o} value={o} disabled={unavailable(o)}>
-              vs {optionLabel(dateMode, o).toLowerCase()}
-              {o === 'custom' ? '…' : ''}
-            </option>
-          ))}
-        </select>
-        {custom && (
-          <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-            <Button aria-label={`Compare from ${period.label}`} className="icon-button">
-              <CalendarIcon />
-            </Button>
-            <Popover placement="bottom start" offset={4} className="popover">
-              <Dialog aria-label="Compare from" className="compare-dialog">
-                {custom}
-              </Dialog>
-            </Popover>
-          </DialogTrigger>
-        )}
-      </>
-    )
-  }
+  const label = compareButtonLabel(dateMode, period)
 
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <Button className={period ? 'compare-button is-active' : 'compare-button'}>
+      <Button
+        aria-label={iconOnly ? (period ? `Compare: ${label}` : label) : undefined}
+        className={period ? 'dropdown-button is-active' : 'dropdown-button'}
+      >
         <CompareIcon />
-        {compareButtonLabel(dateMode, period)}
-        <span aria-hidden="true" className="compare-chevron">
+        {!iconOnly && label}
+        <span aria-hidden="true" className="dropdown-chevron">
           ▾
         </span>
       </Button>
@@ -128,7 +94,7 @@ export default function CompareMenu({ dateMode, compare, onCompareChange, compac
               const [key] = [...keys]
               if (key !== undefined) select(key)
             }}
-            className="compare-options"
+            className="dropdown-options compare-options"
           >
             <ListBoxItem id={OFF} className="menu-item">
               No comparison

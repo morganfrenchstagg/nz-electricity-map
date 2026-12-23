@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button, Checkbox, Dialog, DialogTrigger, Popover } from 'react-aria-components'
 import { CHART_SETTINGS } from '../utils/chartSettings'
 import type { ChartSettingKey, ChartSettings } from '../utils/chartSettings'
@@ -9,12 +10,15 @@ interface Props {
   onChange: (settings: ChartSettings) => void
   // The settings the panel's chart follows, in the order they're listed
   offered: ChartSettingKey[]
+  // The toolbar's other buttons, over and under the settings, where it has no room for them (see ChartTools)
+  before?: ReactNode
+  after?: ReactNode
 }
 
 // A gear button, for the end of a panel's toolbar, that opens a popover of
 // choices for how the panel's chart shows its data (see chartSettings). Picking
 // one leaves the popover open, so the chart can be seen changing behind it.
-export default function ChartSettingsMenu({ settings, onChange, offered }: Props) {
+export default function ChartSettingsMenu({ settings, onChange, offered, before, after }: Props) {
   return (
     <DialogTrigger>
       <WithTooltip label="Chart settings">
@@ -24,6 +28,7 @@ export default function ChartSettingsMenu({ settings, onChange, offered }: Props
       </WithTooltip>
       <Popover placement="bottom end" offset={4} className="popover">
         <Dialog aria-label="Chart settings" className="chart-settings">
+          {before}
           {offered.map((key) => {
             const setting = CHART_SETTINGS[key]
             const { label, options } = setting
@@ -62,6 +67,7 @@ export default function ChartSettingsMenu({ settings, onChange, offered }: Props
               </div>
             )
           })}
+          {after}
         </Dialog>
       </Popover>
     </DialogTrigger>

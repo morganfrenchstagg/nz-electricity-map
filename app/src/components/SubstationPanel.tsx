@@ -41,8 +41,9 @@ import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
+import { useToolbarLayout } from '../hooks/useToolbarLayout'
 import Panel, { hasHeaderMenu, PanelToolbar } from './Panel'
-import ChartDownloadButton from './ChartDownloadButton'
+import ChartTools from './ChartTools'
 import DateControls, { dateControlsKey } from './DateControls'
 import { NodeChart, NodeTitle } from './NodePanelParts'
 import type { NodePanelProps } from './NodePanelParts'
@@ -168,7 +169,7 @@ export default function SubstationPanel({
   const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>(title)
   // A narrow panel's header menu has Clear, rather than the title
   const headerMenu = hasHeaderMenu(panel)
-  const [toolbarRef, compactToolbar] = useCompactWhenOverflowing<HTMLDivElement>(dateControlsKey(dateMode, compare))
+  const toolbar = useToolbarLayout(dateControlsKey(dateMode, compare))
 
   const unitFor = useCallback(
     (code: string): Unit | null => {
@@ -240,7 +241,7 @@ export default function SubstationPanel({
     [unitFor],
   )
 
-  const datePicker = useDateRangePicker(dateMode, onDateModeChange, compactToolbar)
+  const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
 
   const hasGenerators = allCodes.some(isGeneratorCode)
   const generatorsShown = hasGenerators && [...effectiveCodes].some(isGeneratorCode)
@@ -640,28 +641,30 @@ export default function SubstationPanel({
       headerRef={headerRef}
       actions={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
     >
-      <PanelToolbar toolbarRef={toolbarRef} compact={compactToolbar}>
+      <PanelToolbar layout={toolbar}>
         <DateControls
           dateMode={dateMode}
           picker={datePicker}
           compare={compare}
           onCompareChange={onCompareChange}
-          compact={compactToolbar}
+          layout={toolbar}
           lastUpdated={lastUpdated}
           loading={dataLoading || waitingForSolar || priorNode.loading}
           error={dataError}
           priorError={priorNode.error !== null}
           empty={allCodes.length === 0}
         />
-        <div className="toolbar-end">
-          <ChartDownloadButton options={chartOptions} unit={chart?.unit} period={aggregatePeriod} />
-        </div>
+        <ChartTools
+          collapsed={toolbar.collapseTools}
+          download={{ options: chartOptions, unit: chart?.unit, period: aggregatePeriod }}
+        />
       </PanelToolbar>
 
       {(leadButtons.length > 0 || solarButtons.length > 0 || unitButtons.length > 0) && (
         <div className="section">
           <SeriesButtonRow
             lead={leadButtons}
+            noun="series"
             items={[...solarButtons, ...unitButtons]}
             trail={
               unitButtons.length > 0
