@@ -1,11 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { Button, DialogTrigger } from 'react-aria-components'
+import { OptionsPopover } from './FilterDropdown'
 
 const GAP = 6
 
+// Whether it's in SeriesButtonRow's hidden copy, for measuring
+const MeasuringContext = createContext(false)
+
 interface SeriesButtonProps {
   colour: string
-  active: boolean
+  // Mixed when it's several series' button and only some are showing
+  active: boolean | 'mixed'
   onClick: () => void
   // Shift-click: shows this series alone
   onIsolate?: () => void
@@ -29,6 +35,96 @@ export function SeriesButton({ colour, active, onClick, onIsolate, children }: S
     >
       {children}
     </button>
+  )
+}
+
+interface SeriesGroupButtonProps {
+  // What its two series are both, e.g. "Solar"
+  label: string
+  // While they're both showing, or neither is
+  colour: string
+  // The two series. `label` is what the menu calls it, and `shortLabel` what
+  // follows the group's label while it's the only one showing.
+  parts: { id: string; label: string; shortLabel: string; colour: string }[]
+  shown: Set<string>
+  // Picked from the menu
+  onChange: (shown: Set<string>) => void
+  onClick: () => void
+  // Shift-click: shows these alone, both from the toggle or one from the menu
+  onIsolate: (ids: string[]) => void
+}
+
+// One toggle button for two series, joined to a button that opens a menu to
+// pick either. Its dot has a half for each, filled while it's showing.
+export function SeriesGroupButton({
+  label,
+  colour,
+  parts,
+  shown,
+  onChange,
+  onClick,
+  onIsolate,
+}: SeriesGroupButtonProps) {
+  const groupRef = useRef<HTMLDivElement>(null)
+  const measuring = useContext(MeasuringContext)
+  const shownParts = parts.filter((part) => shown.has(part.id))
+  const only = shownParts.length === 1 ? shownParts[0] : null
+  const groupColour = only?.colour ?? colour
+  const labelOf = (part: (typeof parts)[number]) => `${label}: ${part.shortLabel}`
+  return (
+    <div ref={groupRef} className="series-group">
+      <SeriesButton
+        colour={groupColour}
+        active={only ? 'mixed' : shownParts.length > 0}
+        onClick={onClick}
+        onIsolate={() => onIsolate(parts.map((part) => part.id))}
+      >
+        <svg width="11" height="11" viewBox="0 0 12 12" strokeWidth="1.3" aria-hidden="true">
+          {parts.map((part, i) => (
+            <path
+              key={part.id}
+              d={i === 0 ? 'M5.4 1.2A4.9 4.9 0 0 0 5.4 10.8Z' : 'M6.6 1.2A4.9 4.9 0 0 1 6.6 10.8Z'}
+              stroke={part.colour}
+              fill={shown.has(part.id) ? part.colour : 'none'}
+            />
+          ))}
+        </svg>
+        {measuring ? (
+          // As wide as its longest label, so picking from its menu never puts it, and the menu, behind "+N more"
+          <span style={{ display: 'inline-grid' }}>
+            {parts.map((part) => (
+              <span key={part.id} style={{ gridArea: '1 / 1' }}>
+                {labelOf(part)}
+              </span>
+            ))}
+          </span>
+        ) : only ? (
+          labelOf(only)
+        ) : (
+          label
+        )}
+      </SeriesButton>
+      <DialogTrigger>
+        <Button
+          aria-label={`Filter ${label.toLowerCase()}`}
+          className={`series-button series-group-menu hit-area${shownParts.length > 0 ? ' is-active' : ''}`}
+          style={{ '--series-colour': groupColour } as React.CSSProperties}
+        >
+          <span aria-hidden="true" className="filter-chevron">
+            ▾
+          </span>
+        </Button>
+        <OptionsPopover
+          name={label}
+          options={parts.map((part) => ({ id: part.id, label: part.label, swatch: { background: part.colour } }))}
+          active={new Set(shownParts.map((part) => part.id))}
+          onChange={onChange}
+          onIsolate={(id) => onIsolate([id])}
+          placement="bottom start"
+          triggerRef={groupRef}
+        />
+      </DialogTrigger>
+    </div>
   )
 }
 
@@ -115,9 +211,11 @@ export default function SeriesButtonRow({ lead = [], items, trail = [] }: Props)
       {/* Zero-size, clipped copy of every button at its natural width, for measuring */}
       <div aria-hidden style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden', visibility: 'hidden' }}>
         <div ref={measureRef} style={{ display: 'flex', alignItems: 'center', gap: GAP, width: 'max-content' }}>
-          {lead}
-          {items}
-          {trail}
+          <MeasuringContext.Provider value={true}>
+            {lead}
+            {items}
+            {trail}
+          </MeasuringContext.Provider>
           <button className={NEUTRAL_CLASS}>{`+${items.length} more ▼`}</button>
         </div>
       </div>

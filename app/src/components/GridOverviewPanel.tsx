@@ -57,7 +57,7 @@ import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
-import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
+import SeriesButtonRow, { ClearButton, SeriesButton, SeriesGroupButton } from './SeriesButtonRow'
 import { ToggleGroup } from './ToggleGroup'
 import DateControls, { dateControlsKey } from './DateControls'
 import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
@@ -100,6 +100,28 @@ function fuelsOf(seriesFuel: string, fuels: string[], combineSolar: boolean): st
   if (seriesFuel === FOSSIL_FUEL_CODE) return fuels.filter((f) => FOSSIL_FUEL_CODES.has(f))
   return combineSolar && seriesFuel === 'SOL' ? [DISTRIBUTED_SOLAR_FUEL_CODE, 'SOL'] : [seriesFuel]
 }
+
+// Pairs of fuels with one button between them, where there's both, with a menu
+// to show either. What each is called in the menu, and on the button while it's
+// the only one showing.
+const FUEL_PAIRS = [
+  {
+    label: 'Solar',
+    colourFuel: 'SOL',
+    parts: [
+      { fuel: DISTRIBUTED_SOLAR_FUEL_CODE, label: 'Embedded (est.)', shortLabel: 'embedded' },
+      { fuel: 'SOL', label: 'Grid-scale', shortLabel: 'grid-scale' },
+    ],
+  },
+  {
+    label: 'Battery',
+    colourFuel: 'BESS',
+    parts: [
+      { fuel: 'BESS', label: 'Discharging', shortLabel: 'discharging' },
+      { fuel: CHARGING_FUEL_CODE, label: 'Charging', shortLabel: 'charging' },
+    ],
+  },
+] as const
 
 const FUEL_ORDER: readonly string[] = FUEL_CODE_ORDER
 
@@ -537,11 +559,12 @@ export default function GridOverviewPanel({
   // The fuels picked, or null for the default ones, which the URL leaves out
   const pickFuels = (picked: Set<string>) => onActiveFuelsChange(sameFuels(picked, defaultFuels) ? null : picked)
 
-  // Each series' fuel, a button each. Combined, embedded solar is charted in
-  // grid-scale solar's series where there's both, and the fossil fuels in one
+  // Each series' fuel. Combined, embedded solar is charted in grid-scale
+  // solar's series while they're both showing, and the fossil fuels in one
   // series of their own (see fuelsOf).
   const combineSolar =
-    chartSettings.solar === 'combined' && fuels.includes(DISTRIBUTED_SOLAR_FUEL_CODE) && fuels.includes('SOL')
+    chartSettings.solar === 'combined' &&
+    [DISTRIBUTED_SOLAR_FUEL_CODE, 'SOL'].every((f) => fuels.includes(f) && effectiveFuels.has(f))
   const combineFossil = chartSettings.fossil === 'combined' && fuels.some((f) => FOSSIL_FUEL_CODES.has(f))
   const seriesFuels = useMemo(() => {
     const series = fuels.filter(
@@ -558,24 +581,57 @@ export default function GridOverviewPanel({
     [fuels, combineSolar, effectiveFuels],
   )
 
-  // Shows or hides a series' fuels together
-  function toggleFuel(fuel: string) {
-    const show = !isShown(fuel)
-    const next = new Set(effectiveFuels)
-    for (const f of fuelsOf(fuel, fuels, combineSolar)) {
-      if (show) next.add(f)
-      else next.delete(f)
-    }
+  // Shows `shown` of a button's fuels, and hides the rest of them
+  function showFuels(buttonFuels: string[], shown: ReadonlySet<string>) {
+    const next = new Set([...effectiveFuels].filter((f) => !buttonFuels.includes(f)))
+    for (const f of shown) next.add(f)
     // Hiding the only fuel showing shows the default ones again
     if (next.size === 0) onActiveFuelsChange(null)
     else pickFuels(next)
   }
 
-  // Shows a series alone, hiding every other
-  function isolateFuel(fuel: string) {
-    const isolated = fuelsOf(fuel, fuels, combineSolar)
-    pickFuels(new Set(isolated))
+  // Shows a button's fuels, or hides them if any are showing
+  function toggleFuels(buttonFuels: string[]) {
+    showFuels(buttonFuels, new Set(buttonFuels.some((f) => effectiveFuels.has(f)) ? [] : buttonFuels))
   }
+
+  // Shows these alone, hiding every other
+  const isolateFuels = (isolated: string[]) => pickFuels(new Set(isolated))
+
+  // A button for each series, or for both of a pair's, in place of its first
+  const pairs = FUEL_PAIRS.filter((pair) => pair.parts.every(({ fuel }) => fuels.includes(fuel)))
+  const pairOf = (fuel: string) => pairs.find((pair) => pair.parts.some((part) => part.fuel === fuel))
+  const fuelButtons = seriesFuels.flatMap((fuel, i) => {
+    const pair = pairOf(fuel)
+    if (!pair) {
+      const buttonFuels = fuelsOf(fuel, fuels, combineSolar)
+      return (
+        <SeriesButton
+          key={fuel}
+          colour={fuelCodeColour(fuel)}
+          active={isShown(fuel)}
+          onClick={() => toggleFuels(buttonFuels)}
+          onIsolate={() => isolateFuels(buttonFuels)}
+        >
+          {fuelLabel(fuel, island)}
+        </SeriesButton>
+      )
+    }
+    if (seriesFuels.findIndex((f) => pairOf(f) === pair) !== i) return []
+    const pairFuels = pair.parts.map((part) => part.fuel)
+    return (
+      <SeriesGroupButton
+        key={pair.label}
+        label={pair.label}
+        colour={fuelCodeColour(pair.colourFuel)}
+        parts={pair.parts.map((part) => ({ ...part, id: part.fuel, colour: fuelCodeColour(part.fuel) }))}
+        shown={effectiveFuels}
+        onChange={(shown) => showFuels(pairFuels, shown)}
+        onClick={() => toggleFuels(pairFuels)}
+        onIsolate={isolateFuels}
+      />
+    )
+  })
 
   // Stacked, the fuels are charted as their totals or, as proportions, as their
   // shares of the total generation (the tooltip's), which add up to 100%
@@ -1250,17 +1306,7 @@ export default function GridOverviewPanel({
                 : []),
               ...(demandCharted ? [<div key="divider" className="divider" />] : []),
             ]}
-            items={seriesFuels.map((fuel) => (
-              <SeriesButton
-                key={fuel}
-                colour={fuelCodeColour(fuel)}
-                active={isShown(fuel)}
-                onClick={() => toggleFuel(fuel)}
-                onIsolate={() => isolateFuel(fuel)}
-              >
-                {fuelLabel(fuel, island)}
-              </SeriesButton>
-            ))}
+            items={fuelButtons}
             trail={[
               <ClearButton
                 key="clear"

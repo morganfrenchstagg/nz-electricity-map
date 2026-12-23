@@ -855,7 +855,7 @@ a.button-secondary {
   content: '';
 }
 
-.series-button[aria-pressed='true'] {
+.series-button:is([aria-pressed='true'], [aria-pressed='mixed'], .series-group-menu.is-active) {
   border-color: var(--series-colour);
   background: color-mix(in srgb, var(--series-colour) 16%, var(--color-surface));
   color: var(--color-text);
@@ -882,6 +882,29 @@ a.button-secondary {
 /* Not aria-pressed: the generators toggle's label already says Show or Hide */
 .series-button--neutral.is-active {
   background: var(--color-surface-muted);
+}
+
+/* Two series' toggle joined to the button that opens their menu, as one pill (see SeriesGroupButton) */
+.series-group {
+  display: inline-flex;
+}
+
+/* Its dot's the svg */
+.series-group > .series-button::before {
+  content: none;
+}
+
+.series-group > .series-button:first-child {
+  border-right: none;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.series-group > .series-group-menu {
+  padding: 0 7px;
+  border-left-width: 1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 /* DatePicker and DateRangePicker's typed dates, and DatePicker's calendar button */
@@ -1369,6 +1392,15 @@ a.button-secondary {
     transform: translateY(-50%);
   }
 
+  /* Joined, so neither's reaches over the other */
+  .series-group > .hit-area:first-child::after {
+    right: 0;
+  }
+
+  .series-group > .series-group-menu::after {
+    left: 0;
+  }
+
   :is(.button-secondary, .title-button, .series-button) {
     min-height: 32px;
   }
@@ -1397,7 +1429,15 @@ a.button-secondary {
     min-height: 44px;
   }
 
-  :is(.icon-button, .stepper-button, .calendar-button, .calendar-nav, .date-field-button, .filter-clear) {
+  :is(
+    .icon-button,
+    .stepper-button,
+    .calendar-button,
+    .calendar-nav,
+    .date-field-button,
+    .filter-clear,
+    .series-group-menu
+  ) {
     min-width: 44px;
     justify-content: center;
   }
