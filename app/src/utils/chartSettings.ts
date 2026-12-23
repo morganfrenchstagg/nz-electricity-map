@@ -33,9 +33,9 @@ export const CHART_SETTINGS = {
     ],
   },
   // Embedded solar charted as a series of its own beside grid-scale solar, or
-  // the two as one Solar series
+  // the two as one Solar series. In the Solar button's menu, rather than the gear's.
   solar: {
-    label: 'Combine distributed and grid-scale solar',
+    label: 'Combine',
     param: 'solar',
     checkbox: 'combined',
     options: [

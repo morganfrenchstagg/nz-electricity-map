@@ -52,6 +52,10 @@ interface SeriesGroupButtonProps {
   onClick: () => void
   // Shift-click: shows these alone, both from the toggle or one from the menu
   onIsolate: (ids: string[]) => void
+  // Whether the menu can't pick either, e.g. while they're charted as one
+  menuDisabled?: boolean
+  // Under the two in the menu
+  menuFooter?: ReactNode
 }
 
 // One toggle button for two series, joined to a button that opens a menu to
@@ -64,13 +68,14 @@ export function SeriesGroupButton({
   onChange,
   onClick,
   onIsolate,
+  menuDisabled,
+  menuFooter,
 }: SeriesGroupButtonProps) {
   const groupRef = useRef<HTMLDivElement>(null)
   const measuring = useContext(MeasuringContext)
   const shownParts = parts.filter((part) => shown.has(part.id))
   const only = shownParts.length === 1 ? shownParts[0] : null
   const groupColour = only?.colour ?? colour
-  const labelOf = (part: (typeof parts)[number]) => `${label}: ${part.shortLabel}`
   return (
     <div ref={groupRef} className="series-group">
       <SeriesButton
@@ -89,17 +94,14 @@ export function SeriesGroupButton({
             />
           ))}
         </svg>
-        {measuring ? (
-          // As wide as its longest label, so picking from its menu never puts it, and the menu, behind "+N more"
-          <span style={{ display: 'inline-grid' }}>
-            {parts.map((part) => (
-              <span key={part.id} style={{ gridArea: '1 / 1' }}>
-                {labelOf(part)}
-              </span>
-            ))}
+        {/* Measured without which one's showing, which is cut short where there's no room for it. So
+            picking one of them from its menu never puts it, and the menu, or any other button behind
+            "+N more". */}
+        {only && !measuring ? (
+          <span className="series-group-label" title={`${label}: ${only.shortLabel}`}>
+            <span>{label}</span>
+            <span>: {only.shortLabel}</span>
           </span>
-        ) : only ? (
-          labelOf(only)
         ) : (
           label
         )}
@@ -120,6 +122,8 @@ export function SeriesGroupButton({
           active={new Set(shownParts.map((part) => part.id))}
           onChange={onChange}
           onIsolate={(id) => onIsolate([id])}
+          disabled={menuDisabled}
+          footer={menuFooter}
           placement="bottom start"
           triggerRef={groupRef}
         />
@@ -146,18 +150,24 @@ interface Props {
   items: ReactElement[]
   // What the items are, e.g. "fuels", to count them by once none fit
   noun: string
+  // The key of an item to show even if it's past those that fit, in place of the last of them
+  keep?: ReactElement['key']
   // Always shown, at the end of the row (after "+N more")
   trail?: ReactElement[]
 }
 
 // A row of series buttons that never overflows its width: whatever doesn't fit
 // on one line goes behind a "+N more" button, which expands the row to wrap.
-// With room for only one, they all do.
-export default function SeriesButtonRow({ lead = [], items, noun, trail = [] }: Props) {
+// With room for only one, they all do, unless it's the one to keep.
+export default function SeriesButtonRow({ lead = [], items, noun, keep, trail = [] }: Props) {
   const rowRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const [fitCount, setFitCount] = useState(items.length)
   const [expanded, setExpanded] = useState(false)
+  const keepIndex = keep == null ? -1 : items.findIndex((item) => item.key === keep)
+  // Those shown, of the items or their widths, with room for `count`
+  const firstOf = <T,>(all: T[], count: number): T[] =>
+    count > 0 && keepIndex >= count ? [...all.slice(0, count - 1), all[keepIndex]] : all.slice(0, count)
 
   // Fits items against the hidden copy's natural widths, leaving room for
   // "+N more" when some don't fit. Re-run after every render (labels change
@@ -180,14 +190,14 @@ export default function SeriesButtonRow({ lead = [], items, noun, trail = [] }: 
         count > 0 &&
         lineWidth([
           ...leadWidths,
-          ...itemWidths.slice(0, count),
+          ...firstOf(itemWidths, count),
           ...(count < itemWidths.length ? [moreWidth] : []),
           ...trailWidths,
         ]) > available
       )
         count--
-      // One on its own says little about the rest, so it joins them
-      setFitCount(count === 1 && itemWidths.length > 1 ? 0 : count)
+      // One on its own says little about the rest, so it joins them, unless it's the one to keep
+      setFitCount(count === 1 && itemWidths.length > 1 && keepIndex === -1 ? 0 : count)
     }
     updateFitRef.current()
   })
@@ -198,14 +208,23 @@ export default function SeriesButtonRow({ lead = [], items, noun, trail = [] }: 
   }, [])
 
   const hiddenCount = items.length - fitCount
+  // Kept to one line, which cuts a group's label short rather than wrapping,
+  // unless it's opened or even its fixed buttons might not fit
+  const wraps = fitCount === 0 || (expanded && hiddenCount > 0)
   return (
     <div
       ref={rowRef}
       className="series-row"
-      style={{ position: 'relative', display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: GAP }}
+      style={{
+        position: 'relative',
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: wraps ? 'wrap' : 'nowrap',
+        columnGap: GAP,
+      }}
     >
       {lead}
-      {expanded || hiddenCount <= 0 ? items : items.slice(0, fitCount)}
+      {expanded || hiddenCount <= 0 ? items : firstOf(items, fitCount)}
       {hiddenCount > 0 && (
         <button onClick={() => setExpanded((v) => !v)} className={NEUTRAL_CLASS}>
           {expanded ? 'Show fewer ▲' : fitCount === 0 ? `${hiddenCount} ${noun} ▼` : `+${hiddenCount} more ▼`}

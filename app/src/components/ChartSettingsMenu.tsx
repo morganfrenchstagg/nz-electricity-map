@@ -5,6 +5,42 @@ import type { ChartSettingKey, ChartSettings } from '../utils/chartSettings'
 import { ToggleGroup } from './ToggleGroup'
 import WithTooltip from './WithTooltip'
 
+// The settings shown as a checkbox
+type CheckboxSettingKey = {
+  [K in ChartSettingKey]: (typeof CHART_SETTINGS)[K] extends { checkbox: string } ? K : never
+}[ChartSettingKey]
+
+function isCheckboxSetting(key: ChartSettingKey): key is CheckboxSettingKey {
+  return 'checkbox' in CHART_SETTINGS[key]
+}
+
+interface SettingCheckboxProps {
+  setting: CheckboxSettingKey
+  settings: ChartSettings
+  onChange: (settings: ChartSettings) => void
+  disabled?: boolean
+}
+
+// A chart setting's checkbox, for the gear's menu or a menu of what it's about
+export function SettingCheckbox({ setting, settings, onChange, disabled }: SettingCheckboxProps) {
+  const { label, checkbox, options } = CHART_SETTINGS[setting]
+  return (
+    <Checkbox
+      className="checkbox"
+      isSelected={settings[setting] === checkbox}
+      isDisabled={disabled}
+      onChange={(ticked) =>
+        onChange({ ...settings, [setting]: options.find((o) => (o.value === checkbox) === ticked)!.value })
+      }
+    >
+      <span className="checkbox-box" aria-hidden="true">
+        ✓
+      </span>
+      {label}
+    </Checkbox>
+  )
+}
+
 interface Props {
   settings: ChartSettings
   onChange: (settings: ChartSettings) => void
@@ -30,28 +66,9 @@ export default function ChartSettingsMenu({ settings, onChange, offered, before,
         <Dialog aria-label="Chart settings" className="chart-settings">
           {before}
           {offered.map((key) => {
-            const setting = CHART_SETTINGS[key]
-            const { label, options } = setting
-            if ('checkbox' in setting) {
-              return (
-                <Checkbox
-                  key={key}
-                  className="checkbox"
-                  isSelected={settings[key] === setting.checkbox}
-                  onChange={(ticked) =>
-                    onChange({
-                      ...settings,
-                      [key]: options.find((o) => (o.value === setting.checkbox) === ticked)!.value,
-                    })
-                  }
-                >
-                  <span className="checkbox-box" aria-hidden="true">
-                    ✓
-                  </span>
-                  {label}
-                </Checkbox>
-              )
-            }
+            if (isCheckboxSetting(key))
+              return <SettingCheckbox key={key} setting={key} settings={settings} onChange={onChange} />
+            const { label, options } = CHART_SETTINGS[key]
             return (
               <div key={key} className="chart-setting">
                 <span className="eyebrow">{label}</span>
