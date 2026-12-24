@@ -83,6 +83,9 @@
   --space-xl: 16px;
   --space-2xl: 24px;
   --space-3xl: 32px;
+
+  /* Every button in a panel's header and toolbar */
+  --control-height: 28px;
 }
 
 :root[data-theme='dark'] {
@@ -124,6 +127,13 @@ body {
   font-size: var(--font-size-base);
 }
 
+/* Nor the font, which browsers would otherwise make their own, e.g. Arial */
+button,
+input,
+select {
+  font-family: inherit;
+}
+
 /* Panel and modal titles */
 .title {
   font-size: var(--font-size-lg);
@@ -145,14 +155,16 @@ body {
   border-bottom: 1px solid var(--color-divider);
 }
 
-.section--header {
-  padding-block: var(--space-lg);
-}
-
 .section--toolbar {
   /* For .toolbar-progress */
   position: relative;
-  padding-block: var(--space-sm);
+}
+
+/* The offers view's date and trading period, as tall as the toggles beside them */
+.section--toolbar :is(.date-field, .stepper-button, .toggle-select) {
+  height: var(--control-height);
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .data-table {
@@ -244,6 +256,7 @@ body {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  min-height: var(--control-height);
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -320,21 +333,56 @@ body {
   background: var(--color-border);
 }
 
-/* Expand, Close, Clear and the like */
-.button-secondary {
+/* Show map, a modal's Close and the like. button-ghost is one that's just
+   its label until it's hovered: Clear, and the header's links. */
+:is(.button-secondary, .button-ghost) {
+  display: inline-flex;
   flex-shrink: 0;
-  padding: var(--space-xs) var(--space-sm);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--color-fill);
-  color: var(--color-text-secondary);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-height);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
   font-size: var(--font-size-base);
   line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
-/* A link that looks like one, e.g. the grid panel's Analysis */
-a.button-secondary {
-  text-decoration: none;
+
+.button-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+/* A tap would leave it looking hovered */
+@media (hover: hover) {
+  :is(.button-secondary, .button-ghost):hover {
+    background: var(--color-surface-muted);
+    color: var(--color-text);
+  }
+}
+
+/* The site's other sections, beside a panel's title */
+.header-links {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+/* The buttons at the end of a panel's header */
+.header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin-left: auto;
 }
 
 .button-primary {
@@ -412,22 +460,37 @@ a.button-secondary {
   }
 }
 
-/* ChartTools, at the end of a panel's toolbar */
+/* ChartTools, at the end of a panel's toolbar: icon-buttons joined like a ToggleGroup's */
 .toolbar-end {
   display: flex;
-  gap: var(--space-xs);
+  flex-shrink: 0;
+  overflow: hidden;
   margin-left: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
-/* A toolbar button with just an icon, e.g. ChartSettingsMenu's gear. As tall as a ToggleGroup. */
+.toolbar-end > .icon-button {
+  height: calc(var(--control-height) - 2px);
+  border-radius: 0;
+}
+
+.toolbar-end > .icon-button:not(:last-child) {
+  border-right: 1px solid var(--color-border);
+}
+
+/* A button with just an icon, e.g. ChartSettingsMenu's gear or a panel's Close */
 .icon-button {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  padding: 3px var(--space-xs);
-  border: 1px solid var(--color-border);
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: none;
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
 }
@@ -438,13 +501,20 @@ a.button-secondary {
 }
 
 .icon-button[data-selected] {
-  border-color: var(--color-accent-strong);
   background: var(--color-accent-strong);
   color: var(--color-text-inverse);
 }
 
 .icon-button[data-focus-visible] {
   outline: 2px solid var(--color-accent);
+}
+
+.toolbar-end > .icon-button[data-focus-visible] {
+  outline-offset: -2px;
+}
+
+.icon-button[data-selected][data-focus-visible] {
+  outline-color: var(--color-text-inverse);
 }
 
 .icon-button[data-disabled] {
@@ -462,7 +532,10 @@ a.button-secondary {
 }
 
 .toggle-group > :is(button, a) {
-  padding: var(--space-xs) var(--space-md);
+  display: flex;
+  align-items: center;
+  height: calc(var(--control-height) - 2px);
+  padding: 0 var(--space-md);
   border: none;
   text-decoration: none;
   background: var(--color-surface);
@@ -483,13 +556,14 @@ a.button-secondary {
 }
 
 /* DateRangePicker's button, at the end of PeriodToggle */
-.calendar-button {
-  display: flex;
-  align-items: center;
-}
-
 .toggle-group > .calendar-button[aria-expanded='true']:not(.is-active) {
   background: var(--color-surface-muted);
+}
+
+@media (hover: hover) {
+  .toggle-group > :is(button, a):hover:not([aria-pressed='true'], .is-active) {
+    background: var(--color-surface-muted);
+  }
 }
 
 /* CompareMenu's button, and ToggleGroup's compact form. As tall as a ToggleGroup. */
@@ -498,7 +572,8 @@ a.button-secondary {
   flex-shrink: 0;
   align-items: center;
   gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-md);
+  height: var(--control-height);
+  padding: 0 var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -822,6 +897,7 @@ a.button-secondary {
 }
 
 .toggle-group--map > :is(button, a) {
+  height: auto;
   padding: var(--space-md) var(--space-xl);
   color: var(--color-text);
   font-size: var(--font-size-base);
@@ -937,12 +1013,18 @@ a.button-secondary {
   background: var(--series-colour);
 }
 
+@media (hover: hover) {
+  .series-button:hover {
+    border-color: var(--series-colour, var(--color-text-faint));
+  }
+}
+
 /* Wrapped, once "+N more" is opened */
 .series-row {
   row-gap: 6px;
 }
 
-/* Clear, "+N more" and the substation generators toggle */
+/* "+N more" and the substation generators toggle */
 .series-button--neutral {
   flex-shrink: 0;
 }
@@ -951,8 +1033,9 @@ a.button-secondary {
   content: none;
 }
 
-/* At the row's far end, whatever's in it */
+/* At the row's far end, whatever's in it, its text in line with the buttons above */
 .series-clear {
+  margin-right: calc(-1 * var(--space-md));
   margin-left: auto;
 }
 
@@ -1518,7 +1601,7 @@ a.button-secondary {
     left: 0;
   }
 
-  :is(.button-secondary, .title-button, .series-button) {
+  :is(.button-secondary, .button-ghost, .title-button, .series-button, .icon-button.hit-area) {
     min-height: 32px;
   }
 
@@ -1527,10 +1610,13 @@ a.button-secondary {
     max-height: min(55dvh, 480px);
   }
 
-  /* 44px with .hit-area's 4px either side */
-  .series-clear {
+  /* 44px with .hit-area's 4px either side, which the gaps keep from overlapping */
+  .icon-button.hit-area {
     min-width: 36px;
-    justify-content: center;
+  }
+
+  :is(.header-actions, .header-links) {
+    gap: var(--space-md);
   }
 
   /* So wrapped rows' areas don't overlap */
@@ -1540,7 +1626,7 @@ a.button-secondary {
 
   :is(
     .button-primary,
-    .icon-button,
+    .toolbar-end > .icon-button,
     .toggle-group > :is(button, a),
     .toggle-select,
     .dropdown-button,
@@ -1558,7 +1644,7 @@ a.button-secondary {
   }
 
   :is(
-    .icon-button,
+    .toolbar-end > .icon-button,
     .stepper-button,
     .calendar-button,
     .calendar-nav,
@@ -1572,11 +1658,6 @@ a.button-secondary {
 
   :is(.date-field-button, .calendar-nav) {
     min-height: 40px;
-    align-items: center;
-  }
-
-  .toggle-group > a {
-    display: flex;
     align-items: center;
   }
 

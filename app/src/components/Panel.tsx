@@ -3,19 +3,21 @@ import type { HTMLAttributes, ReactNode, Ref } from 'react'
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components'
 import type { ToolbarLayout } from '../hooks/useToolbarLayout'
 import { setTheme, useTheme } from '../theme'
+import WithTooltip from './WithTooltip'
 
 const InfoModal = lazy(() => import('./InfoModal'))
 
-// Narrowest panel with room for the grid panel's title beside all of the header's
-// buttons. Narrower panels, and mobile, gather all but Close into a menu.
-const MENU_BELOW_PX = 680
+// Narrowest panel with room for the grid panel's title and links beside the
+// header's buttons, or a station's title and Clear. Narrower panels, and
+// mobile, have the links and Clear in the header's menu.
+const MENU_BELOW_PX = 480
 
 // One of a panel's own header buttons: one that does something, or a link to
 // a page of the site's own outside the app, e.g. the Analysis section's
 type PanelAction = { label: string } & ({ onClick: () => void; href?: never } | { href: string; onClick?: never })
 
-// Whether the panel's header gathers its buttons into a menu, as it does on
-// mobile and on panels too narrow for them (see MENU_BELOW_PX)
+// Whether the panel's header gathers its links, and Clear, into its menu, as it
+// does on mobile and on panels too narrow for them (see MENU_BELOW_PX)
 export function hasHeaderMenu({
   isMobile = false,
   expanded,
@@ -38,8 +40,10 @@ export interface PanelProps {
 interface Props extends PanelProps {
   // Before the buttons in the header row
   header: ReactNode
-  // The panel's own buttons, before About this site
-  actions?: PanelAction[]
+  // The site's other sections, beside the title, or in the header's menu where there's no room
+  links?: PanelAction[]
+  // The panel's own options, first in the header's menu
+  menuItems?: PanelAction[]
   // The header row, for a panel that drops header content when it overflows
   headerRef?: Ref<HTMLDivElement>
   // Hidden rather than unmounted, so the panel keeps its state
@@ -48,12 +52,13 @@ interface Props extends PanelProps {
 }
 
 // The resizable side panel that GeneratorPanel, SubstationPanel and
-// GridOverviewPanel fill: a header ending in the panel's own buttons and those
-// to open About this site, expand the panel over the map or close it, then
+// GridOverviewPanel fill: a header, ending in a menu of what's about the whole
+// site and the buttons to expand the panel over the map or close it, then
 // whatever the panel puts below.
 export default function Panel({
   header,
-  actions = [],
+  links = [],
+  menuItems = [],
   headerRef,
   visible = true,
   children,
@@ -67,7 +72,7 @@ export default function Panel({
   const [infoOpen, setInfoOpen] = useState(false)
   const theme = useTheme()
   const otherTheme = theme === 'dark' ? 'light' : 'dark'
-  const themeLabel = otherTheme === 'dark' ? 'Dark mode' : 'Light mode'
+  const linksInMenu = hasHeaderMenu({ isMobile, expanded, panelWidth })
 
   return (
     <div
@@ -80,86 +85,70 @@ export default function Panel({
         style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}
       >
         {header}
-        {hasHeaderMenu({ isMobile, expanded, panelWidth }) ? (
+        {links.length > 0 && !linksInMenu && (
+          <nav aria-label="Sections" className="header-links">
+            <div className="divider" />
+            {links.map((link) =>
+              link.href ? (
+                <a key={link.label} href={link.href} className="button-ghost hit-area">
+                  {link.label}
+                </a>
+              ) : (
+                <button
+                  key={link.label}
+                  onClick={link.onClick}
+                  aria-haspopup="dialog"
+                  className="button-ghost hit-area"
+                >
+                  {link.label}
+                </button>
+              ),
+            )}
+          </nav>
+        )}
+        <div className="header-actions">
           <MenuTrigger>
-            <Button
-              className="button-secondary hit-area"
-              style={isMobile ? { padding: 'var(--space-sm) var(--space-lg)' } : undefined}
-              aria-label="More"
-            >
-              <DotsIcon />
-            </Button>
+            <WithTooltip label="More">
+              <Button className="icon-button hit-area" aria-label="More">
+                <DotsIcon />
+              </Button>
+            </WithTooltip>
             <Popover placement="bottom end" offset={4} className="popover">
               <Menu aria-label="More" className="menu">
-                {actions.map((a) => (
-                  <MenuItem key={a.label} href={a.href} onAction={a.onClick} className="menu-item">
-                    {a.label}
+                {[...menuItems, ...(linksInMenu ? links : [])].map((item) => (
+                  <MenuItem key={item.label} href={item.href} onAction={item.onClick} className="menu-item">
+                    {item.label}
                   </MenuItem>
                 ))}
                 <MenuItem onAction={() => setTheme(otherTheme)} className="menu-item">
-                  {themeLabel}
+                  {otherTheme === 'dark' ? 'Dark mode' : 'Light mode'}
                 </MenuItem>
                 <MenuItem onAction={() => setInfoOpen(true)} className="menu-item">
                   About this site
                 </MenuItem>
-                {!isMobile && (
-                  <MenuItem onAction={() => onExpandedChange(true)} className="menu-item">
-                    Expand
-                  </MenuItem>
-                )}
               </Menu>
             </Popover>
           </MenuTrigger>
-        ) : (
-          <>
-            {actions.map((a) =>
-              a.href ? (
-                <a key={a.label} href={a.href} className="button-secondary hit-area">
-                  {a.label}
-                </a>
-              ) : (
-                <button key={a.label} onClick={a.onClick} className="button-secondary hit-area">
-                  {a.label}
-                </button>
-              ),
-            )}
-            <button
-              onClick={() => setTheme(otherTheme)}
-              className="button-secondary hit-area"
-              aria-label={themeLabel}
-              title={themeLabel}
+          {/* One button for both, so it keeps the focus as the panel expands. On mobile the panel
+              is always expanded (see App), so closing it is the way back to the map. */}
+          <WithTooltip label="Expand" isDisabled={expanded}>
+            <Button
+              onPress={isMobile ? onClose : () => onExpandedChange(!expanded)}
+              className={expanded ? 'button-secondary hit-area' : 'icon-button hit-area'}
+              aria-label={expanded ? undefined : 'Expand'}
             >
-              {otherTheme === 'dark' ? <MoonIcon /> : <SunIcon />}
-            </button>
-            <button
-              onClick={() => setInfoOpen(true)}
-              className="button-secondary hit-area"
-              aria-label="About this site"
-            >
-              About this site
-            </button>
-            <button onClick={() => onExpandedChange(!expanded)} className="button-secondary hit-area">
-              {expanded ? 'Show map' : 'Expand'}
-            </button>
-          </>
-        )}
-        {/* On mobile the panel is always expanded (see App), so closing it is the way back to the map */}
-        {isMobile ? (
-          <button
-            onClick={onClose}
-            className="button-secondary hit-area"
-            style={{ padding: 'var(--space-sm) var(--space-lg)' }}
-            aria-label="Show map"
-          >
-            Show map
-          </button>
-        ) : (
-          !expanded && (
-            <button onClick={onClose} className="button-secondary hit-area" aria-label="Close">
-              Close
-            </button>
-          )
-        )}
+              {expanded ? <MapIcon /> : <ExpandIcon />}
+              {expanded && 'Show map'}
+            </Button>
+          </WithTooltip>
+          {!expanded && (
+            <WithTooltip label="Close">
+              <Button onPress={onClose} className="icon-button hit-area" aria-label="Close">
+                <CloseIcon />
+              </Button>
+            </WithTooltip>
+          )}
+        </div>
       </div>
       <Suspense fallback={null}>{visible && infoOpen && <InfoModal onClose={() => setInfoOpen(false)} />}</Suspense>
       {children}
@@ -194,40 +183,36 @@ export function PanelToolbar({ layout, children }: { layout: ToolbarLayout; chil
   )
 }
 
-// The theme toggle's icons, for the theme it switches to
-function MoonIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor" aria-hidden="true" style={{ display: 'block' }}>
-      <path d="M11.5 8.2A5 5 0 0 1 4.8 1.5a5 5 0 1 0 6.7 6.7Z" />
-    </svg>
-  )
-}
-
-function SunIcon() {
+function HeaderIcon({ d, strokeWidth = 1.5 }: { d: string; strokeWidth?: number }) {
   return (
     <svg
-      width="13"
-      height="13"
-      viewBox="0 0 13 13"
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.3"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
-      style={{ display: 'block' }}
     >
-      <circle cx="6.5" cy="6.5" r="2.3" fill="currentColor" stroke="none" />
-      <path d="M6.5 0.9v1.3M6.5 10.8v1.3M0.9 6.5h1.3M10.8 6.5h1.3M2.54 2.54l.92.92M9.54 9.54l.92.92M2.54 10.46l.92-.92M9.54 3.46l.92-.92" />
+      <path d={d} />
     </svg>
   )
 }
 
 function DotsIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 13 13" fill="currentColor" aria-hidden="true" style={{ display: 'block' }}>
-      <circle cx="2" cy="6.5" r="1.25" />
-      <circle cx="6.5" cy="6.5" r="1.25" />
-      <circle cx="11" cy="6.5" r="1.25" />
-    </svg>
-  )
+  return <HeaderIcon d="M3 8h.01M8 8h.01M13 8h.01" strokeWidth={2.2} />
+}
+
+function ExpandIcon() {
+  return <HeaderIcon d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" />
+}
+
+function MapIcon() {
+  return <HeaderIcon d="M2 4l4-1.5L10 4l4-1.5V12l-4 1.5L6 12l-4 1.5zM6 2.5V12M10 4v9.5" />
+}
+
+function CloseIcon() {
+  return <HeaderIcon d="M4 4l8 8M12 4l-8 8" />
 }

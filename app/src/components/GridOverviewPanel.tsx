@@ -1264,7 +1264,7 @@ export default function GridOverviewPanel({
 
   // On the narrowest panels the title is cut short to keep the picker's ▾ in view
   const header = (
-    <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+    <div style={{ display: 'flex', minWidth: 0 }}>
       <TitleButton onClick={() => setPickerOpen(true)}>
         <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>NZ Grid Generation</span>
       </TitleButton>
@@ -1276,9 +1276,9 @@ export default function GridOverviewPanel({
       {...panel}
       visible={visible}
       header={header}
-      actions={[
-        { label: 'Analysis ↗', href: ANALYSIS_PATH },
-        { label: 'Generation Pipeline ↗', onClick: () => onPipelineOpenChange(true) },
+      links={[
+        { label: 'Analysis', href: ANALYSIS_PATH },
+        { label: 'Pipeline', onClick: () => onPipelineOpenChange(true) },
       ]}
     >
       <Suspense fallback={null}>

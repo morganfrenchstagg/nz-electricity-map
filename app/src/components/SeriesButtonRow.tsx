@@ -137,32 +137,9 @@ const NEUTRAL_CLASS = 'series-button series-button--neutral hit-area'
 // Deselects every series in a row, or selects them all again once cleared
 export function ClearButton({ cleared, onClick }: { cleared: boolean; onClick: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      className={`${NEUTRAL_CLASS} series-clear`}
-      aria-label={cleared ? undefined : 'Clear'}
-      title={cleared ? undefined : 'Clear'}
-    >
-      {cleared ? 'Select all' : <CrossIcon />}
+    <button onClick={onClick} className="button-ghost series-clear hit-area">
+      {cleared ? 'Select all' : 'Clear'}
     </button>
-  )
-}
-
-// As tall as a line of text, so its button matches the labelled ones beside it
-function CrossIcon() {
-  return (
-    <svg
-      width="9"
-      viewBox="0 0 9 9"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      aria-hidden="true"
-      style={{ height: '1lh' }}
-    >
-      <path d="M1 1l7 7M8 1l-7 7" />
-    </svg>
   )
 }
 
