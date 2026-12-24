@@ -134,6 +134,13 @@ select {
   font-family: inherit;
 }
 
+/* The ▾s, which system fonts draw too small to make out */
+.title-chevron,
+.dropdown-chevron,
+.filter-chevron {
+  font-family: Arial, sans-serif;
+}
+
 /* Panel and modal titles */
 .title {
   font-size: var(--font-size-lg);
@@ -1443,6 +1450,8 @@ select {
   align-items: center;
   gap: 8px;
   padding: var(--space-sm) var(--space-xl);
+  color: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
