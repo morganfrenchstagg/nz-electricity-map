@@ -108,7 +108,7 @@ export function SeriesGroupButton({
       </SeriesButton>
       <DialogTrigger>
         <Button
-          aria-label={`Filter ${label.toLowerCase()}`}
+          aria-label={`Filter ${label}`}
           className={`series-button series-group-menu hit-area${shownParts.length > 0 ? ' is-active' : ''}`}
           style={{ '--series-colour': groupColour } as React.CSSProperties}
         >

@@ -120,6 +120,14 @@ const FUEL_PAIRS = [
       { fuel: CHARGING_FUEL_CODE, label: 'Charging', shortLabel: 'charging' },
     ],
   },
+  {
+    label: 'HVDC',
+    colourFuel: HVDC_IMPORT_CODE,
+    parts: [
+      { fuel: HVDC_IMPORT_CODE, label: 'Imported', shortLabel: 'imported' },
+      { fuel: HVDC_EXPORT_CODE, label: 'Exported', shortLabel: 'exported' },
+    ],
+  },
 ] as const
 
 const FUEL_ORDER: readonly string[] = FUEL_CODE_ORDER
