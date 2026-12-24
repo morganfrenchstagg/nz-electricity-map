@@ -808,7 +808,7 @@ export default function GeneratorPanel({
       {...panel}
       header={header}
       headerRef={headerRef}
-      actions={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
+      menuItems={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
     >
       <PanelToolbar layout={toolbar}>
         <ToggleGroup

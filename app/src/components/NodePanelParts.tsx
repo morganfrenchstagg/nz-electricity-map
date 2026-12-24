@@ -60,7 +60,7 @@ export function NodeTitle({ node, title, compact, onNodeChange, onClear, subtitl
       <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
         <TitleButton onClick={() => setPickerOpen(true)}>{title}</TitleButton>
         {onClear && (
-          <button onClick={onClear} className="button-secondary hit-area" aria-label="Clear">
+          <button onClick={onClear} className="button-ghost hit-area" aria-label="Clear selection">
             Clear
           </button>
         )}
