@@ -15,7 +15,6 @@ interface Props {
   compare: Compare | null
   onCompareChange: (compare: Compare | null) => void
   layout: ToolbarLayout
-  lastUpdated: string | null
   loading: boolean
   error: string | null
   // The earlier period compared with failed to load
@@ -40,7 +39,6 @@ export default function DateControls({
   compare,
   onCompareChange,
   layout,
-  lastUpdated,
   loading,
   error,
   priorError = false,
@@ -107,25 +105,8 @@ export default function DateControls({
         onCompareChange={onCompareChange}
         iconOnly={layout.compactCompare}
       />
-      {compact ? (
-        // No room to spare for text that comes and goes, so a bar along the toolbar's edge
-        loading && <div role="progressbar" aria-label="Loading" className="toolbar-progress" />
-      ) : (
-        <div className="toolbar-status">
-          {loading ? (
-            <span className="status-text">Loading…</span>
-          ) : (
-            // Once gone it stays gone, rather than coming back in the room a dropdown frees
-            lastUpdated &&
-            !layout.compactLead && (
-              <div className="toolbar-last-updated">
-                <div className="divider" />
-                <span className="status-text">{lastUpdated}</span>
-              </div>
-            )
-          )}
-        </div>
-      )}
+      {/* No room to spare for text that comes and goes, so a bar along the toolbar's edge */}
+      {loading && <div role="progressbar" aria-label="Loading" className="toolbar-progress" />}
       {error && !empty && (
         <span data-transient className="status-text is-error">
           Failed to load data

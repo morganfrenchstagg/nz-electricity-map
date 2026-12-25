@@ -13,6 +13,7 @@ import {
   isCommissioning,
   isDecommissioned,
   serviceChangesBetween,
+  shortUnitName,
   unitLabel,
 } from './generators'
 import { unitCapacityAt, unitOutageMWAt } from './outages'
@@ -134,6 +135,8 @@ export interface GeneratorAdapter {
   // the Offers view to pick out the units with offers
   unitCodes: string[]
   labelFor: (code: string) => string
+  // For the unit's button: without the generator's name where that's in the title
+  shortLabelFor: (code: string) => string
   colourFor: (code: string) => string
   yAxisOptions(effectiveCodes?: Set<string>, rows?: ChartRow[]): Highcharts.YAxisOptions
   // Several generators' units are named in a legend
@@ -187,6 +190,12 @@ export function createGeneratorAdapter(
       const unit = generator.units.find((u) => u.node === code)
       if (!unit) return isGeneratorCode(code) ? unitOfCode(code) : code
       return unitLabel(unit)
+    },
+
+    shortLabelFor(code) {
+      const unit = generator.units.find((u) => u.node === code)
+      if (!unit) return this.labelFor(code)
+      return unitLabel({ ...unit, name: shortUnitName(unit.name, generator.name) || unit.name })
     },
 
     colourFor(code) {
@@ -352,6 +361,13 @@ export function createMultiGeneratorAdapter(
       const prefix = genNameFor(code)
       if (!prefix || prefix === unit.name) return suffix
       return `${prefix} — ${suffix}`
+    },
+
+    // The units need their generators' names to tell them apart, but not twice
+    shortLabelFor(code) {
+      const unit = allUnits.find((u) => u.node === code)
+      const generatorName = genNameFor(code)
+      return unit && generatorName && unit.name.startsWith(generatorName) ? unitLabel(unit) : this.labelFor(code)
     },
 
     colourFor(code) {

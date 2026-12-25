@@ -19,7 +19,8 @@ import { energyUnit, formatEnergy, formatMW, formatMWh, MW_UNIT, PERCENT_UNIT } 
 import type { DisplayUnit } from '../utils/format'
 import type { ChartSettings } from '../utils/chartSettings'
 import { nzLocalMs, outageMs, todayNZ } from '../utils/time'
-import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
+import SeriesButtonRow, { hasSeriesMenu, SeriesButton } from './SeriesButtonRow'
+import SeriesMenu from './SeriesMenu'
 import { ToggleGroup } from './ToggleGroup'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
@@ -112,7 +113,6 @@ export default function GeneratorPanel({
   const lastUpdated = useLastUpdated(recentData, dateMode)
   // A narrow panel's header menu has Clear, rather than the title
   const headerMenu = hasHeaderMenu(panel)
-  const toolbar = useToolbarLayout(viewMode === 'offers' ? viewMode : dateControlsKey(dateMode, compare))
 
   // The period is read as the adapter's made, so live views' capacity keeps up with the outages polled
   const adapter = useMemo(
@@ -179,7 +179,12 @@ export default function GeneratorPanel({
     return adapter.unitCodes.filter((code) => offered.has(code))
   }, [offersData, adapter])
   const offerSelection = useCodeSelection(offerCodes, node)
-  const buttonCodes = viewMode === 'offers' ? offerCodes : allCodes
+  // Units are buttoned alphabetically, though the charts stack them by fuel
+  const unitCodes = viewMode === 'offers' ? offerCodes : allCodes
+  const buttonCodes = useMemo(() => {
+    const label = (code: string) => adapter.shortLabelFor(code)
+    return [...unitCodes].sort((a, b) => label(a).localeCompare(label(b), undefined, { numeric: true }))
+  }, [unitCodes, adapter])
   const buttonSelection = viewMode === 'offers' ? offerSelection : generationSelection
   // Fetch the chart code alongside the offers data rather than after it arrives
   useEffect(() => {
@@ -200,6 +205,10 @@ export default function GeneratorPanel({
     [maxTradingPeriod, periodDate],
   )
 
+  const narrow = hasSeriesMenu(panel)
+  const toolbar = useToolbarLayout(
+    `${narrow} ${buttonCodes.length} ${viewMode === 'offers' ? viewMode : dateControlsKey(dateMode, compare)}`,
+  )
   const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
   const {
     fromDate,
@@ -642,17 +651,38 @@ export default function GeneratorPanel({
   const unitButtons =
     buttonCodes.length < 2
       ? []
-      : buttonCodes.map((code) => (
-          <SeriesButton
-            key={code}
-            colour={adapter.colourFor(code)}
-            active={buttonSelection.effectiveCodes.has(code)}
-            onClick={() => buttonSelection.toggleCode(code)}
-            onIsolate={() => buttonSelection.isolateCode(code)}
-          >
-            {adapter.labelFor(code)}
-          </SeriesButton>
-        ))
+      : buttonCodes.map((code) => {
+          const colour = adapter.colourFor(code)
+          const shown = buttonSelection.effectiveCodes.has(code)
+          return {
+            button: (
+              <SeriesButton
+                key={code}
+                colour={colour}
+                active={shown}
+                onClick={() => buttonSelection.toggleCode(code)}
+                onIsolate={() => buttonSelection.isolateCode(code)}
+              >
+                {adapter.shortLabelFor(code)}
+              </SeriesButton>
+            ),
+            dot: [{ colour, shown }],
+          }
+        })
+  const unitMenu = {
+    name: 'Units',
+    options: buttonCodes.map((code) => ({
+      id: code,
+      label: adapter.shortLabelFor(code),
+      colour: adapter.colourFor(code),
+    })),
+    shown: buttonSelection.effectiveCodes,
+    onChange: (shown: Set<string>) => buttonSelection.setActiveCodes(shown.size === 0 ? null : shown),
+    onIsolate: ([code]: string[]) => buttonSelection.isolateCode(code),
+    filtered: buttonSelection.effectiveCodes.size < buttonCodes.length,
+    cleared: nothingSelected,
+    onClear: clearOrSelectAll,
+  }
 
   const header = (
     <>
@@ -668,6 +698,7 @@ export default function GeneratorPanel({
       {/* The aggregate views have no current reading to compare with capacity, so they only show the total */}
       {!compactHeader && isAggregate && totalGenerationMWh !== null && (
         <div
+          className="header-readout"
           style={{
             alignSelf: 'center',
             fontSize: 'var(--font-size-xs)',
@@ -681,6 +712,7 @@ export default function GeneratorPanel({
       )}
       {!compactHeader && !isAggregate && currentGeneration !== null && (
         <div
+          className="header-readout"
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -808,6 +840,7 @@ export default function GeneratorPanel({
       {...panel}
       header={header}
       headerRef={headerRef}
+      status={viewMode === 'generation' && !compactHeader ? lastUpdated : null}
       menuItems={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
     >
       <PanelToolbar layout={toolbar}>
@@ -830,6 +863,7 @@ export default function GeneratorPanel({
           ]}
         />
         {!toolbar.compactLead && <div className="divider" />}
+        {narrow && unitButtons.length > 0 && <SeriesMenu {...unitMenu} iconOnly={toolbar.shortLabels} />}
         {viewMode === 'offers' ? (
           <>
             <ToggleGroup
@@ -904,12 +938,14 @@ export default function GeneratorPanel({
             compare={compare}
             onCompareChange={onCompareChange}
             layout={toolbar}
-            lastUpdated={lastUpdated}
             loading={dataLoading || priorNode.loading || curtailmentLoading}
             error={dataError}
             priorError={priorNode.error !== null}
             empty={allCodes.length === 0}
           />
+        )}
+        {!narrow && unitButtons.length > 0 && (
+          <SeriesButtonRow items={unitButtons} noun="units" menu={unitMenu} layout={toolbar} />
         )}
         {/* The Offers chart doesn't follow the settings, or download */}
         {viewMode === 'generation' && (
@@ -924,16 +960,6 @@ export default function GeneratorPanel({
           />
         )}
       </PanelToolbar>
-
-      {unitButtons.length > 0 && (
-        <div className="section">
-          <SeriesButtonRow
-            noun="units"
-            items={unitButtons}
-            trail={[<ClearButton key="clear" cleared={nothingSelected} onClick={clearOrSelectAll} />]}
-          />
-        </div>
-      )}
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>

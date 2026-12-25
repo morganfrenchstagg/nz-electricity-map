@@ -56,13 +56,14 @@ import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useToolbarLayout } from '../hooks/useToolbarLayout'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
-import SeriesButtonRow, { ClearButton, SeriesButton, SeriesGroupButton } from './SeriesButtonRow'
+import SeriesButtonRow, { hasSeriesMenu, SeriesButton, SeriesGroupButton } from './SeriesButtonRow'
 import { ToggleGroup } from './ToggleGroup'
 import DateControls, { dateControlsKey } from './DateControls'
 import MissingDaysNotice, { MissingDaysMessage } from './MissingDaysNotice'
 import { SettingCheckbox } from './ChartSettingsMenu'
 import ChartTools from './ChartTools'
-import FuelMenu from './FuelMenu'
+import SeriesMenu from './SeriesMenu'
+import type { SeriesMenuOption } from './SeriesMenu'
 import Panel, { PanelToolbar, TitleButton } from './Panel'
 import type { PanelProps } from './Panel'
 import { ANALYSIS_PATH } from '../utils/stationPaths'
@@ -331,10 +332,6 @@ function demandOf(
   })
 }
 
-// Narrowest panel with a row of fuel buttons. On phones, and panels as narrow,
-// few of them would fit, so they're a dropdown in the toolbar instead (see FuelMenu).
-const FUEL_MENU_BELOW_PX = 480
-
 const DEMAND = 'Demand'
 const DEMAND_COLOUR = 'var(--color-reference)'
 // The tooltip's capacity or change column, set apart from the generation
@@ -424,9 +421,10 @@ export default function GridOverviewPanel({
   const [view, setView] = useState<View>('generation')
   const [demandShown, setDemandShown] = useState(true)
   const [pickerOpen, setPickerOpen] = useState(false)
-  // On mobile the panel's always expanded, and its width the window's
-  const fuelMenu = (panel.isMobile || !panel.expanded) && panel.panelWidth < FUEL_MENU_BELOW_PX
-  const toolbar = useToolbarLayout(`${view} ${island} ${fuelMenu} ${dateControlsKey(dateMode, compare)}`)
+  const narrow = hasSeriesMenu(panel)
+  const toolbar = useToolbarLayout(
+    `${view} ${island} ${narrow} ${chartSettings.chartType} ${dateControlsKey(dateMode, compare)}`,
+  )
 
   // The 90d, 1y and 5y views chart every node's MWh totals instead of the
   // 5-minute dispatch data, and All the national totals. Not fetched while the
@@ -637,7 +635,8 @@ export default function GridOverviewPanel({
             {fuelLabel(fuel, island)}
           </SeriesButton>
         )
-        return [{ button, latest: latestOf(buttonFuels), active: isShown(fuel) }]
+        const dot = [{ colour: fuelCodeColour(fuel), shown: isShown(fuel) }]
+        return [{ button, dot, latest: latestOf(buttonFuels) }]
       }
       if (seriesFuels.findIndex((f) => pairOf(f) === pair) !== i) return []
       const pairFuels = pair.parts.map((part) => part.fuel)
@@ -666,10 +665,10 @@ export default function GridOverviewPanel({
           }
         />
       )
-      return [{ button, latest: latestOf(pairFuels), active: pairFuels.some((f) => effectiveFuels.has(f)) }]
+      const dot = pairFuels.map((f) => ({ colour: fuelCodeColour(f), shown: effectiveFuels.has(f) }))
+      return [{ button, dot, latest: latestOf(pairFuels) }]
     })
     .sort((a, b) => b.latest - a.latest)
-  const activeButtons = fuelButtons.filter(({ active }) => active)
 
   // Stacked, the fuels are charted as their totals or, as proportions, as their
   // shares of the total generation (the tooltip's), which add up to 100%
@@ -684,35 +683,37 @@ export default function GridOverviewPanel({
   const cleared = activeFuels !== null && activeFuels.size === 0
   const clearOrSelectAll = () => onActiveFuelsChange(cleared ? null : new Set())
 
-  // The fuel menu's options, in the buttons' order: each fuel's own, as the menu
-  // has no menus in it to pick either of a pair from, other than those charted as
-  // one. Solar set to be combined is one option even while it's hidden, so the
-  // options don't change as they're picked.
+  // The fuel menu's options, in the buttons' order. A pair's is over one for
+  // each of its fuels, as in the tooltip. Solar set to be combined is one option
+  // even while it's hidden, so the options don't change as they're picked.
   const bothSolars = [DISTRIBUTED_SOLAR_FUEL_CODE, 'SOL'].every((f) => fuels.includes(f))
   const oneSolar = bothSolars && chartSettings.solar === 'combined'
-  const fuelOptions = seriesFuels
-    .filter((fuel) => !(oneSolar && fuel === DISTRIBUTED_SOLAR_FUEL_CODE))
-    .map((fuel) => {
-      const optionFuels = fuelsOf(fuel, fuels, oneSolar)
-      return {
-        id: fuel,
-        label: fuelLabel(fuel, island),
-        colour: fuelCodeColour(fuel),
-        fuels: optionFuels,
-        shown: optionFuels.some((f) => effectiveFuels.has(f)),
-        latest: latestOf(optionFuels),
+  const optionIds = seriesFuels.filter((fuel) => !(oneSolar && fuel === DISTRIBUTED_SOLAR_FUEL_CODE))
+  const optionFuels = (id: string) => fuelsOf(id, fuels, oneSolar)
+  const shownOptions = new Set(optionIds.filter((id) => optionFuels(id).some((f) => effectiveFuels.has(f))))
+  const fuelOptions = optionIds
+    .flatMap((fuel, i): { option: SeriesMenuOption; latest: number }[] => {
+      const pair = oneSolar && fuel === 'SOL' ? undefined : pairOf(fuel)
+      if (!pair) {
+        const option = { id: fuel, label: fuelLabel(fuel, island), colour: fuelCodeColour(fuel) }
+        return [{ option, latest: latestOf(optionFuels(fuel)) }]
       }
+      if (optionIds.findIndex((f) => pairOf(f) === pair) !== i) return []
+      const parts = pair.parts.map((part) => ({ id: part.fuel, label: part.label, colour: fuelCodeColour(part.fuel) }))
+      return [
+        {
+          option: { id: pair.label, label: pair.label, colour: fuelCodeColour(pair.colourFuel), parts },
+          latest: latestOf(parts.map(({ id }) => id)),
+        },
+      ]
     })
     .sort((a, b) => b.latest - a.latest)
+    .map(({ option }) => option)
 
   function pickFuelOptions(picked: Set<string>) {
-    if (demandCharted) setDemandShown(picked.has(DEMAND))
-    const changed = fuelOptions.filter(({ id, shown }) => picked.has(id) !== shown)
+    const changed = optionIds.filter((id) => picked.has(id) !== shownOptions.has(id))
     if (changed.length === 0) return
-    showFuels(
-      changed.flatMap((option) => option.fuels),
-      new Set(changed.filter(({ id }) => picked.has(id)).flatMap((option) => option.fuels)),
-    )
+    showFuels(changed.flatMap(optionFuels), new Set(changed.filter((id) => picked.has(id)).flatMap(optionFuels)))
   }
 
   // The fuel of each wind and solar unit on the island shown, by node
@@ -1267,6 +1268,28 @@ export default function GridOverviewPanel({
     })
   }, [view, data, shares, generators, island, aggregatePeriod, isAggregate, prior, priorFuels])
 
+  // The fuels' menu, on its own in a narrow panel's toolbar, or for the buttons that don't fit in a wider one's
+  const fuelMenu = {
+    name: 'Fuels',
+    options: fuelOptions,
+    shown: shownOptions,
+    onChange: pickFuelOptions,
+    onIsolate: (ids: string[]) => isolateFuels(ids.flatMap(optionFuels)),
+    filtered: activeFuels !== null,
+    cleared,
+    onClear: clearOrSelectAll,
+    footer: bothSolars && (
+      <SettingCheckbox
+        setting="solar"
+        label="Combine solar"
+        settings={chartSettings}
+        onChange={onChartSettingsChange}
+        // There's nothing to combine with only one showing
+        disabled={![DISTRIBUTED_SOLAR_FUEL_CODE, 'SOL'].every((f) => effectiveFuels.has(f))}
+      />
+    ),
+  }
+
   const chart = view === 'renewables' ? renewablesChart : generationChart
   const chartOptions = chart?.options ?? null
 
@@ -1284,6 +1307,7 @@ export default function GridOverviewPanel({
       {...panel}
       visible={visible}
       header={header}
+      status={lastUpdated}
       links={[
         { label: 'Analysis', href: ANALYSIS_PATH },
         { label: 'Pipeline', onClick: () => onPipelineOpenChange(true) },
@@ -1304,7 +1328,7 @@ export default function GridOverviewPanel({
         {visible && pipelineOpen && <PipelineModal onClose={() => onPipelineOpenChange(false)} />}
       </Suspense>
 
-      {/* Island + date picker toolbar */}
+      {/* Island, dates and fuels toolbar */}
       <PanelToolbar layout={toolbar}>
         {!national && (
           <>
@@ -1324,36 +1348,21 @@ export default function GridOverviewPanel({
             {!toolbar.compactLead && <div className="divider" />}
           </>
         )}
-        {fuelMenu && view === 'generation' && (
-          <FuelMenu
+        {narrow && view === 'generation' && (
+          <SeriesMenu
+            {...fuelMenu}
             options={[...(demandCharted ? [{ id: DEMAND, label: DEMAND, colour: DEMAND_COLOUR }] : []), ...fuelOptions]}
-            shown={
-              new Set([
-                ...(shownDemand ? [DEMAND] : []),
-                ...fuelOptions.filter((option) => option.shown).map(({ id }) => id),
-              ])
-            }
-            onChange={pickFuelOptions}
-            onIsolate={(id) => {
-              const option = fuelOptions.find((o) => o.id === id)
-              if (option) isolateFuels(option.fuels)
+            shown={new Set([...(shownDemand ? [DEMAND] : []), ...shownOptions])}
+            onChange={(picked) => {
+              if (demandCharted) setDemandShown(picked.has(DEMAND))
+              pickFuelOptions(picked)
             }}
-            filtered={activeFuels !== null || (demandCharted && !demandShown)}
-            cleared={cleared}
-            onClear={clearOrSelectAll}
+            // Demand's isn't a fuel to show alone
+            onIsolate={(ids) => {
+              if (!ids.includes(DEMAND)) fuelMenu.onIsolate(ids)
+            }}
+            filtered={fuelMenu.filtered || (demandCharted && !demandShown)}
             iconOnly={toolbar.shortLabels}
-            footer={
-              bothSolars && (
-                <SettingCheckbox
-                  setting="solar"
-                  label="Combine solar"
-                  settings={chartSettings}
-                  onChange={onChartSettingsChange}
-                  // There's nothing to combine with only one showing
-                  disabled={![DISTRIBUTED_SOLAR_FUEL_CODE, 'SOL'].every((f) => effectiveFuels.has(f))}
-                />
-              )
-            }
           />
         )}
         <DateControls
@@ -1362,13 +1371,37 @@ export default function GridOverviewPanel({
           compare={compare}
           onCompareChange={onCompareChange}
           layout={toolbar}
-          lastUpdated={lastUpdated}
           loading={dataLoading || waitingForSolar || priorLoading || curtailmentLoading}
           error={dataError}
           priorError={priorError}
           empty={!data}
           national={national}
         />
+        {/* The renewable share is of every fuel, whichever are shown, so it has no buttons for them */}
+        {!narrow && view === 'generation' && fuelButtons.length > 0 && (
+          <SeriesButtonRow
+            lead={
+              demandCharted
+                ? [
+                    <SeriesButton
+                      key="demand"
+                      colour={DEMAND_COLOUR}
+                      active={demandShown}
+                      onClick={() => setDemandShown(!demandShown)}
+                    >
+                      {DEMAND}
+                    </SeriesButton>,
+                    <div key="divider" className="divider" />,
+                  ]
+                : []
+            }
+            leadWidth={demandCharted ? 95 : 0}
+            items={fuelButtons}
+            noun="fuels"
+            menu={fuelMenu}
+            layout={toolbar}
+          />
+        )}
         <ChartTools
           collapsed={toolbar.collapseTools}
           download={{ options: chartOptions, unit: chart?.unit, period: aggregatePeriod }}
@@ -1389,34 +1422,6 @@ export default function GridOverviewPanel({
           }}
         />
       </PanelToolbar>
-
-      {/* Fuel pills. The renewable share is of every fuel, whichever are shown. */}
-      {view === 'generation' && !fuelMenu && fuels.length > 0 && (
-        <div className="section">
-          <SeriesButtonRow
-            lead={[
-              ...(demandCharted
-                ? [
-                    <SeriesButton
-                      key="demand"
-                      colour={DEMAND_COLOUR}
-                      active={demandShown}
-                      onClick={() => setDemandShown(!demandShown)}
-                    >
-                      {DEMAND}
-                    </SeriesButton>,
-                  ]
-                : []),
-              ...(demandCharted ? [<div key="divider" className="divider" />] : []),
-            ]}
-            noun="fuels"
-            items={fuelButtons.map(({ button }) => button)}
-            // The only one showing isn't left behind "+N more"
-            keep={activeButtons.length === 1 ? activeButtons[0].button.key : undefined}
-            trail={[<ClearButton key="clear" cleared={cleared} onClick={clearOrSelectAll} />]}
-          />
-        </div>
-      )}
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>

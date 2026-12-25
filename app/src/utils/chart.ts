@@ -217,7 +217,7 @@ export const CHART_CONTAINER_PROPS = { style: { height: '100%' } }
 
 // Highcharts resizes a chart to fit its container 100ms after the container
 // resizes, so a chart drawn before its panel's layout settles (SeriesButtonRow
-// putting buttons behind "+N more", a header going compact) is first painted
+// putting buttons behind their menu, a header going compact) is first painted
 // at the old size. These chart options swap that for a ResizeObserver that
 // resizes it as soon as its container does, before the browser paints.
 export const FIT_TO_CONTAINER: Highcharts.ChartOptions = {
