@@ -4,21 +4,19 @@ import { useCompactLevel } from './useCompactWhenOverflowing'
 // narrows, so the period's buttons last as long as they can. The series
 // buttons go behind their menu first (see SeriesButtonRow), then in turn:
 export function useToolbarLayout(contents: string) {
-  const [toolbarRef, level] = useCompactLevel<HTMLDivElement>(6, contents)
+  const [toolbarRef, level] = useCompactLevel<HTMLDivElement>(5, contents)
   return {
     toolbarRef,
-    // The toggle before the dates, e.g. the island's, is a dropdown
+    // The Generation / Offers toggle is a dropdown, and the series buttons keep less room
     compactLead: level >= 1,
     // The chart's buttons are gathered into its settings menu (see ChartTools)
     collapseTools: level >= 2,
     // The dates' toggles are dropdowns
     compactDates: level >= 3,
-    // The compare button is just its icon
-    compactCompare: level >= 4,
     // The dropdowns before the compare button have their shortest labels, or an icon
-    shortLabels: level >= 5,
+    shortLabels: level >= 4,
     // Out of things to give up, so it wraps
-    wrap: level >= 6,
+    wrap: level >= 5,
   }
 }
 

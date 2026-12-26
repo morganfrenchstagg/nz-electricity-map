@@ -662,9 +662,7 @@ export default function SubstationPanel({
   }
 
   const narrow = hasSeriesMenu(panel, leadWidth)
-  const toolbar = useToolbarLayout(
-    `${narrow} ${leadWidth} ${seriesButtons.length} ${dateControlsKey(dateMode, compare)}`,
-  )
+  const toolbar = useToolbarLayout(`${narrow} ${leadWidth} ${seriesButtons.length} ${dateControlsKey(dateMode)}`)
   const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
 
   const header = (

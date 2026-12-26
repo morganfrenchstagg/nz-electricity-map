@@ -423,7 +423,7 @@ export default function GridOverviewPanel({
   const [pickerOpen, setPickerOpen] = useState(false)
   const narrow = hasSeriesMenu(panel)
   const toolbar = useToolbarLayout(
-    `${view} ${island} ${narrow} ${chartSettings.chartType} ${dateControlsKey(dateMode, compare)}`,
+    `${view} ${island} ${narrow} ${chartSettings.chartType} ${dateControlsKey(dateMode)}`,
   )
 
   // The 90d, 1y and 5y views chart every node's MWh totals instead of the
@@ -1331,22 +1331,18 @@ export default function GridOverviewPanel({
       {/* Island, dates and fuels toolbar */}
       <PanelToolbar layout={toolbar}>
         {!national && (
-          <>
-            <ToggleGroup
-              compact={toolbar.compactLead}
-              short={toolbar.shortLabels}
-              ariaLabel="Island"
-              options={(['all', 'NI', 'SI'] as const).map((opt) => ({
-                key: opt,
-                label: opt === 'all' ? 'All' : opt === 'NI' ? 'North Island' : 'South Island',
-                menuLabel: opt === 'all' ? 'All islands' : undefined,
-                shortLabel: opt === 'all' ? 'NZ' : opt,
-                active: island === opt,
-                onClick: () => setIsland(opt),
-              }))}
-            />
-            {!toolbar.compactLead && <div className="divider" />}
-          </>
+          <ToggleGroup
+            compact
+            short={toolbar.shortLabels}
+            ariaLabel="Island"
+            options={(['all', 'NI', 'SI'] as const).map((opt) => ({
+              key: opt,
+              label: opt === 'all' ? 'All islands' : opt === 'NI' ? 'North Island' : 'South Island',
+              shortLabel: opt === 'all' ? 'NZ' : opt,
+              active: island === opt,
+              onClick: () => setIsland(opt),
+            }))}
+          />
         )}
         {narrow && view === 'generation' && (
           <SeriesMenu
