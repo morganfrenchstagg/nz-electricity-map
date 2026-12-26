@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { changeText, priorTooltip } from './compareChart'
-import { formatMWh } from './format'
+import { changeText, priorSection } from './compareChart'
+import { columnFormat, formatMWh } from './format'
 
 describe('changeText', () => {
   it('rounds the change to whole units where the values are shown whole', () => {
@@ -14,37 +14,42 @@ describe('changeText', () => {
     expect(changeText(0.097, 0, formatMWh)).toBe('+0.097 MWh')
   })
 
+  it('leaves the percentage off where there is no room for it', () => {
+    expect(changeText(1506.67, 1440, formatMWh, false)).toBe('+67 MWh')
+  })
+
   it('is neither up nor down where nothing changed', () => {
     expect(changeText(0, 0, formatMWh)).toBe('±0 MWh')
+    expect(changeText(0, 0.0001, columnFormat([12, 0.0001]))).toBe('±0')
   })
 })
 
-describe('priorTooltip', () => {
+describe('priorSection', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  const entry = (name: string, before: number, now: number) => ({ name, colour: '#000', before, now })
+  const entry = (name: string, before: number | null, now: number | null) => ({ name, colour: '#000', before, now })
   const week = Date.UTC(2025, 9, 13)
 
   it('says what the view is compared to', () => {
     vi.useFakeTimers()
     vi.setSystemTime('2026-12-17T00:00:00Z')
-    expect(priorTooltip(week, [entry('Unit', 1440, 1507)], formatMWh, 'weekly')).toContain(
+    expect(priorSection(week, [entry('Unit', 1440, 1507)], formatMWh, 'weekly')?.heading).toBe(
       'Compared to 13 Oct – 19 Oct 2025',
     )
   })
 
-  it("leaves a single entry unnamed when the view's own row is", () => {
-    const html = priorTooltip(week, [entry('Te Herenga o Te Rā', 1440, 1507)], formatMWh, 'weekly', false)
-    expect(html).not.toContain('Te Herenga o Te Rā')
-    expect(html).toContain('1,440 MWh')
+  it('gives each earlier value and the change since, where the view has one', () => {
+    const section = priorSection(week, [entry('North', 1440, 1507), entry('South', 8, null)], formatMWh, 'weekly')
+    expect(section?.rows.map(({ name, cells }) => [name, ...cells])).toEqual([
+      ['North', '1,440 MWh', '+67 MWh (+5%)'],
+      ['South', '8 MWh', null],
+    ])
   })
 
-  it('names the entries when there are several, or the view names its own', () => {
-    const several = priorTooltip(week, [entry('North', 10, 12), entry('South', 8, 6)], formatMWh, 'weekly', false)
-    expect(several).toContain('North')
-    expect(several).toContain('South')
-    expect(priorTooltip(week, [entry('Total', 1440, 1507)], formatMWh, 'weekly')).toContain('Total')
+  it('leaves out what has no earlier value, and all of it at a time with none', () => {
+    expect(priorSection(week, [entry('Unit', null, 1507)], formatMWh, 'weekly')?.rows).toEqual([])
+    expect(priorSection(undefined, [entry('Unit', 1440, 1507)], formatMWh, 'weekly')).toBeNull()
   })
 })

@@ -245,6 +245,11 @@ function periodEnd(ms: number, period: AggregatePeriod): number {
   return Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + monthsPer(period), 1)
 }
 
+// e.g. "7:50 am"
+export function clockTime(ms: number): string {
+  return Highcharts.dateFormat('%l:%M %P', ms).trim()
+}
+
 // Tooltip heading: a 5-minute timestamp, or the day, week, month, quarter or year a total covers.
 // The total for the one today falls in is still growing, so it's marked as only being so far.
 // A day outside this year says which, as an earlier period compared with can be.
@@ -273,8 +278,14 @@ export function tooltipTime(ms: number, period: AggregatePeriod | null): string 
     case 'annual':
       return Highcharts.dateFormat('%Y', ms) + soFar
     default:
-      return `${day(ms)} ${Highcharts.dateFormat('%I:%M %p', ms)}`
+      return `${day(ms)}, ${clockTime(ms)}`
   }
+}
+
+// A line down the chart at the time its tooltip is for. Not on columns, which
+// light up themselves: false, as a chart updated in place keeps options left out.
+export function timeCrosshair(columns: boolean): false | Highcharts.AxisCrosshairOptions {
+  return columns ? false : { color: 'var(--color-text-secondary)', width: 1, zIndex: 5 }
 }
 
 // Screen reader options for a chart (Highcharts' accessibility module, loaded
@@ -329,7 +340,7 @@ export function timeChartAccessibility(
   return chartAccessibility(title, {
     description: `${description}, in ${unit.label} ${everyInterval(period, intervalMs)}.`,
     // An aggregate view's points are all at midnight, so its range needs no time
-    screenReaderSection: { axisRangeDateFormat: period ? '%e %b %Y' : '%e %b %Y %I:%M %p' },
+    screenReaderSection: { axisRangeDateFormat: period ? '%e %b %Y' : '%e %b %Y, %l:%M %P' },
     point: {
       descriptionFormatter: (point) => `${timeOf(point.x)}, ${unit.format(point.y ?? 0)}. ${point.series.name}.`,
     },

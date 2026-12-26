@@ -272,13 +272,13 @@ describe('tooltipTime', () => {
   it('never marks a 5-minute timestamp', () => {
     vi.useFakeTimers()
     vi.setSystemTime('2026-10-13T11:30:00Z') // 12:30am NZDT on the 14th
-    expect(tooltipTime(Date.UTC(2026, 9, 14, 0, 25), null)).toBe('14 Oct 12:25 AM')
+    expect(tooltipTime(Date.UTC(2026, 9, 14, 0, 25), null)).toBe('14 Oct, 12:25 am')
   })
 
   it('says the year of a day outside this one', () => {
     vi.useFakeTimers()
     vi.setSystemTime('2026-10-13T11:30:00Z') // 12:30am NZDT on the 14th
-    expect(tooltipTime(Date.UTC(2025, 9, 15, 9, 25), null)).toBe('15 Oct 2025 09:25 AM')
+    expect(tooltipTime(Date.UTC(2025, 9, 15, 9, 25), null)).toBe('15 Oct 2025, 9:25 am')
     expect(tooltipTime(Date.UTC(2025, 9, 15), 'daily')).toBe('Wed 15 Oct 2025')
     expect(tooltipTime(Date.UTC(2025, 11, 29), 'weekly')).toBe('29 Dec 2025 –  4 Jan')
     expect(tooltipTime(Date.UTC(2025, 9, 13), 'weekly')).toBe('13 Oct – 19 Oct 2025')
@@ -313,7 +313,7 @@ describe('timeChartAccessibility', () => {
   it('reads a point out as its tooltip is headed, in the unit', () => {
     const describe5Min = timeChartAccessibility('', '', null, MW_UNIT).accessibility?.point?.descriptionFormatter
     expect(describe5Min?.(point(Date.UTC(2026, 9, 13, 14, 30), 1234.5, 'Hydro'))).toBe(
-      '13 Oct 02:30 PM, 1,235 MW. Hydro.',
+      '13 Oct, 2:30 pm, 1,235 MW. Hydro.',
     )
     const describeDay = timeChartAccessibility('', '', 'daily', energyUnit(10000)).accessibility?.point
       ?.descriptionFormatter
