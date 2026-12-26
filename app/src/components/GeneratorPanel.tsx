@@ -11,13 +11,15 @@ import type { OutageSegment } from '../utils/outages'
 import { useCodeSelection, useNodeData, usePriorNodeData } from '../hooks/useNodeData'
 import { chartReach, dataInterval, timeChartAccessibility, tooltipTime, totalMWh } from '../utils/chart'
 import type { ChartRow } from '../utils/chart'
-import { alignPrior, priorDescription, priorLine, priorTooltip, priorTotalLine } from '../utils/compareChart'
+import { alignPrior, priorDescription, priorLine, priorSection, priorTotalLine } from '../utils/compareChart'
 import { CompareLegend } from './CompareMenu'
-import { codeOf, nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
+import { codeOf, nodeChartOptions, nodeTooltipRow, PRICE_COLUMN, pricesByTime, hasPrices } from '../utils/nodeChart'
 import { createGeneratorAdapter, createMultiGeneratorAdapter } from '../utils/generatorAdapter'
-import { energyUnit, formatEnergy, formatMW, formatMWh, MW_UNIT, PERCENT_UNIT } from '../utils/format'
+import { columnFormat, energyUnit, formatEnergy, formatMW, formatMWh, MW_UNIT, PERCENT_UNIT } from '../utils/format'
 import type { DisplayUnit } from '../utils/format'
 import type { ChartSettings } from '../utils/chartSettings'
+import { tooltipHtml } from '../utils/tooltipHtml'
+import type { TooltipRow } from '../utils/tooltipHtml'
 import { nzLocalMs, outageMs, todayNZ } from '../utils/time'
 import SeriesButtonRow, { hasSeriesMenu, SeriesButton } from './SeriesButtonRow'
 import SeriesMenu from './SeriesMenu'
@@ -410,20 +412,19 @@ export default function GeneratorPanel({
     const capSeries = isAggregate || proportion ? null : adapter.capacitySeries(chartData.rows, capacityCodes)
 
     // Step-left lookup: capacity at a given timestamp from the step-line data
-    const capPoints = capSeries
-      ? ((capSeries as Highcharts.SeriesLineOptions).data as { x: number; y: number }[])
-      : null
+    const capPoints = capSeries ? ((capSeries as Highcharts.SeriesLineOptions).data as [number, number][]) : null
     function capacityAt(ms: number): number | null {
       if (!capPoints) return null
       let val: number | null = null
-      for (const p of capPoints) {
-        if (p.x <= ms) val = p.y
+      for (const [x, y] of capPoints) {
+        if (x <= ms) val = y
         else break
       }
       return val
     }
 
     const prices = pricesByTime(isAggregate ? null : recentData, chartData.codes)
+    const priced = hasPrices(prices)
 
     // Aggregate totals are MWh, charted in GWh unless the columns stay small.
     // As lines, every unit is charted from zero.
@@ -545,74 +546,73 @@ export default function GeneratorPanel({
         const allPoints = this.points ?? []
         const points = allPoints.filter((p) => codeOf(p, chartData.codes) !== undefined)
         const curtailedPoint = allPoints.find((p) => p.series.options.id === 'curtailed')
-        const formatValue = unit.format
         const row = rowByMs.get(this.x)
         const valueFor = proportion
           ? (p: Highcharts.Point) => ((row?.[codeOf(p, chartData.codes) ?? ''] as number) || 0) / unit.size
           : undefined
-        const context = {
-          codes: chartData.codes,
-          prices: prices.get(this.x),
-          formatValue,
-          showName: points.length > 1,
-          valueFor,
-        }
+        const values = points.map((p) => (valueFor ? valueFor(p) : (p.y ?? 0)))
+        const total = values.reduce((sum, value) => sum + value, 0)
         // No capacity comparison for aggregate totals, or shares
         const cap = isAggregate || proportion ? null : capacityAt(this.x)
+        const curtailed = row ? (curtailedPoint?.y ?? null) : null
+        // The earlier period's values at the same time, and how they've changed
+        const p = aligned?.indexAt(this.x)
+        const earlier = twins.map((twin) => ({
+          // A unit on its own is the panel's title, so it isn't named again
+          name: points.length > 1 ? twin.name : 'Generation',
+          colour: twin.colour,
+          before: p === undefined || !priorChartData ? null : twin.before(priorChartData.rows[p]) / unit.size,
+          now: row ? twin.now(row) / unit.size : null,
+        }))
+        const formatValue = columnFormat([
+          ...values,
+          total,
+          cap ?? 0,
+          curtailed ?? 0,
+          ...earlier.map(({ before }) => before ?? 0),
+        ])
+        const context = { codes: chartData.codes, prices: prices.get(this.x), priced, formatValue, valueFor }
 
-        let rows = points
-          .map((p) =>
-            tooltipRow(
-              p,
-              context,
-              proportion
-                ? ` (${PERCENT_UNIT.format(p.y ?? 0)})`
-                : points.length === 1 && cap !== null
-                  ? ` / <b>${formatValue(cap)}</b> (${(cap > 0 ? ((p.y ?? 0) / cap) * 100 : 0).toFixed(1)}%)`
-                  : '',
-            ),
-          )
-          .join('')
+        const summary: TooltipRow[] = []
         if (points.length > 1) {
-          const total = points.reduce((sum, p) => sum + (valueFor ? valueFor(p) : (p.y ?? 0)), 0)
-          rows += tooltipTotalRow(
-            total,
-            formatValue,
-            cap !== null ? ` / ${formatValue(cap)} (${cap > 0 ? Math.round((total / cap) * 100) : 0}%)` : '',
-          )
+          // Its cells are each filled in, so it stays under the generation
+          summary.push({
+            name: 'Total',
+            cells: [formatValue(total), ...(proportion ? [null] : []), ...(priced ? [null] : [])],
+          })
         }
-        // Under the generation: what was curtailed, and its share of what the
-        // wind and solar units shown could have generated
-        if (curtailedPoint?.y != null && row) {
-          const curtailed = curtailedPoint.y
+        if (cap !== null) {
+          // None of it's in use while a battery's charging
+          const used = cap > 0 ? Math.max(total / cap, 0) * 100 : 0
+          summary.push({ name: 'Capacity', muted: true, cells: [formatValue(cap), `${used.toFixed(1)}% used`] })
+        }
+        // What was curtailed, and its share of what the wind and solar units
+        // shown could have generated
+        if (curtailed !== null && row) {
           const generated =
             [...curtailableCodes]
               .filter((code) => effectiveCodes.has(code))
               .reduce((sum, code) => sum + Math.max((row[code] as number) || 0, 0), 0) / unit.size
           const potential = curtailed + generated
-          const share = potential > 0 ? ` · ${((curtailed / potential) * 100).toFixed(1)}% of potential` : ''
-          const muted = 'color:var(--color-text-muted)'
-          rows +=
-            `<tr><td style="${muted};padding-left:var(--space-lg)">${CURTAILED}</td>` +
-            `<td colspan="2" style="${muted}">${formatValue(curtailed)}${share}</td></tr>`
+          summary.push({
+            name: CURTAILED,
+            swatch: { colour: curtailedColour, kind: 'outline' },
+            muted: true,
+            cells: [
+              formatValue(curtailed),
+              potential > 0 ? `${((curtailed / potential) * 100).toFixed(1)}% of potential` : null,
+            ],
+          })
         }
-        // The earlier period's values at the same time, and how they've changed
-        const p = aligned?.indexAt(this.x)
-        const earlier = !priorChartData
-          ? ''
-          : priorTooltip(
-              p === undefined ? undefined : priorMs[p],
-              twins.map((twin) => ({
-                name: twin.name,
-                colour: twin.colour,
-                before: p === undefined ? null : twin.before(priorChartData.rows[p]) / unit.size,
-                now: row ? twin.now(row) / unit.size : null,
-              })),
-              formatValue,
-              aggregatePeriod,
-              context.showName,
-            )
-        return `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/><table>${rows}</table>${earlier}`
+        return tooltipHtml({
+          title: tooltipTime(this.x, aggregatePeriod),
+          columns: [unit.label, ...(proportion ? ['Share'] : []), ...(priced ? [PRICE_COLUMN] : [])],
+          sections: [
+            { rows: points.map((p) => nodeTooltipRow(p, context, points.length > 1 ? undefined : 'Generation')) },
+            { rows: summary },
+            priorSection(p === undefined ? undefined : priorMs[p], earlier, formatValue, aggregatePeriod),
+          ],
+        })
       },
       accessibility: timeChartAccessibility(
         `${adapter.title} generation`,

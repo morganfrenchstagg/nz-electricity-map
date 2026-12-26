@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { energyUnit, formatEnergy, formatGWh, formatMonthYear, formatMW, formatMWh } from './format'
+import { columnFormat, energyUnit, formatEnergy, formatGWh, formatMonthYear, formatMW, formatMWh } from './format'
 
 describe('formatMW', () => {
   it('rounds 1000 and over to whole numbers with thousands separators', () => {
@@ -91,5 +91,26 @@ describe('formatMonthYear', () => {
 
   it('keeps the 1st in its own month west of UTC', () => {
     expect(formatMonthYear('2026-03-01')).toBe('Mar 2026')
+  })
+})
+
+describe('columnFormat', () => {
+  const column = (...values: number[]) => values.map(columnFormat(values))
+
+  it('gives every value the decimal places of the largest', () => {
+    expect(column(4548.2, 748.83, 59.5)).toEqual(['4,548', '749', '60'])
+    expect(column(231.24, 59.5, 12)).toEqual(['231.2', '59.5', '12.0'])
+  })
+
+  it('leaves whole numbers whole', () => {
+    expect(column(720, 156)).toEqual(['720', '156'])
+  })
+
+  it('never rounds a value away to nothing', () => {
+    expect(column(4548.2, 0.42, 0)).toEqual(['4,548', '0.4', '0'])
+  })
+
+  it('writes a negative with a minus sign', () => {
+    expect(column(4548.2, -12.31, -0.42)).toEqual(['4,548', '−12', '−0.4'])
   })
 })

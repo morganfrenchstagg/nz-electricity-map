@@ -2046,8 +2046,9 @@ select {
   background: var(--color-reference);
 }
 
-/* A built chart's tooltip (see src/chartTooltip.ts): its year, then each
-   figure's swatch, name and value, like the app's charts' */
+/* Every chart's tooltip. The app's are Highcharts', which draws the box around
+   the table from utils/tooltipHtml.ts. A built chart's is src/chartTooltip.ts's,
+   a box of its own around its year, then each figure's swatch, name and value. */
 .chart-tooltip {
   position: fixed;
   z-index: 10;
@@ -2092,6 +2093,8 @@ select {
   width: 8px;
   height: 8px;
   border-radius: 2px;
+  /* An edge, for the colours close to the surface's, like solar's yellow */
+  box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.15), rgba(255, 255, 255, 0.18));
 }
 .chart-tooltip__swatch--part {
   opacity: 0.45;
@@ -2104,6 +2107,103 @@ select {
   height: 3px;
   border-radius: 0;
   background: var(--color-reference);
+  box-shadow: none;
+}
+.chart-tooltip__swatch--outline {
+  border: 2px solid;
+  background: none;
+  box-shadow: none;
+}
+.chart-tooltip__swatch--dotted {
+  height: 0;
+  border-top: 2px dotted;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.chart-tooltip__content {
+  /* With Highcharts' own padding, var(--space-lg) at the sides */
+  padding-inline: var(--space-xs);
+  line-height: 1.5;
+}
+.chart-tooltip__content .chart-tooltip__title {
+  margin-bottom: 0;
+}
+.chart-tooltip__subtitle {
+  color: var(--color-text-muted);
+}
+.chart-tooltip__table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.chart-tooltip__table :is(th, td) {
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+}
+.chart-tooltip__table :is(td, thead th) {
+  padding-left: var(--space-lg);
+  text-align: right;
+  white-space: nowrap;
+}
+.chart-tooltip__table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+/* Only the sections after the first are ruled off, from the one before */
+.chart-tooltip__table tbody + tbody {
+  border-top: 1px solid var(--color-divider);
+}
+.chart-tooltip__table tbody + tbody > tr:first-child > * {
+  padding-top: var(--space-xs);
+}
+.chart-tooltip__table tbody:not(:last-child) > tr:last-child > * {
+  padding-bottom: var(--space-xs);
+}
+.chart-tooltip__table .chart-tooltip__name {
+  color: var(--color-text);
+}
+.chart-tooltip__table .is-value {
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+/* Compared or set beside the value, rather than read first */
+.chart-tooltip__table .is-value ~ td {
+  color: var(--color-text-secondary);
+}
+.chart-tooltip__table .is-part th {
+  padding-left: calc(8px + var(--space-sm));
+}
+.chart-tooltip__table .is-part :is(.chart-tooltip__name, td) {
+  color: var(--color-text-secondary);
+}
+.chart-tooltip__table :is(.is-part, .is-idle, .is-muted) .is-value {
+  font-weight: 400;
+}
+.chart-tooltip__table .is-muted :is(.chart-tooltip__name, td, .is-value) {
+  color: var(--color-text-muted);
+}
+.chart-tooltip__table .is-idle :is(.chart-tooltip__name, td, .is-value) {
+  color: var(--color-text-faint);
+}
+.chart-tooltip__table .is-idle .chart-tooltip__swatch {
+  opacity: 0.4;
+}
+.chart-tooltip__table .chart-tooltip__heading {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+/* Wraps to the table's width, rather than widening it */
+.chart-tooltip__table .chart-tooltip__note {
+  padding-left: 0;
+  color: var(--color-text-muted);
+  text-align: left;
+  white-space: normal;
+}
+.chart-tooltip__note > div {
+  width: 0;
+  min-width: 100%;
 }
 
 .prerender__links {

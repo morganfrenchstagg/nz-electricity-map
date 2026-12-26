@@ -69,6 +69,25 @@ export function formatGWh(value: number, like?: number): string {
   return formatWithUnit(value, 'GWh', like)
 }
 
+/**
+ * Formats a column of values the same, without their unit, so their digits
+ * line up: to the decimal places formatWithUnit gives the largest of them. One
+ * that would round away to nothing keeps its first digit, e.g. "0.4".
+ */
+export function columnFormat(values: number[]): (value: number) => string {
+  const largest = Math.max(0, ...values.map(Math.abs))
+  const places = values.every(Number.isInteger) || largest >= 1000 ? 0 : largest >= 100 ? 1 : largest >= 5 ? 2 : 3
+  return (value) => {
+    const abs = Math.abs(value)
+    if (abs < 0.0005) return '0'
+    const digits =
+      abs < 0.5 * 10 ** -places
+        ? String(Number(abs.toPrecision(1)))
+        : abs.toLocaleString('en-NZ', { minimumFractionDigits: places, maximumFractionDigits: places })
+    return value < 0 ? `−${digits}` : digits
+  }
+}
+
 // A unit values are charted and shown in: its label, how many of the data's
 // MW or MWh make one of it, and how to format a value already in it
 export interface DisplayUnit {

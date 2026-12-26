@@ -9,17 +9,20 @@ import {
   FIT_TO_CONTAINER,
   midnightPlotLines,
   timeChartAccessibility,
+  timeCrosshair,
   tooltipTime,
   withGaps,
 } from './chart'
 import { fuelCodeColour, HVDC_IMPORT_CODE } from './colours'
-import { energyUnit, formatMW, MW_UNIT } from './format'
+import { columnFormat, energyUnit, formatMW, MW_UNIT } from './format'
 import type { DisplayUnit } from './format'
 import { hvdcEnergies, hvdcPoints } from './hvdc'
 import { nzLocalMs } from './time'
 import type { HvdcPoint } from './hvdc'
-import { alignPrior, priorDescription, priorLine, priorTooltip } from './compareChart'
+import { alignPrior, priorDescription, priorLine, priorSection } from './compareChart'
 import type { PriorPeriod } from './compare'
+import { tooltipHtml } from './tooltipHtml'
+import type { TooltipRow } from './tooltipHtml'
 
 // As GeneratorPanel's capacity line
 const LIMIT_COLOUR = 'var(--color-reference)'
@@ -118,6 +121,7 @@ export function hvdcChartOptions(
       min,
       max,
       plotLines: midnightPlotLines(times),
+      crosshair: timeCrosshair(false),
     },
     yAxis: {
       title: { text: 'Transfer (MW)' },
@@ -131,27 +135,39 @@ export function hvdcChartOptions(
         const point = byMs.get(this.x)
         if (!point) return false
         const mw = Math.round(point.north)
-        const transfer = mw === 0 ? 'No transfer' : `<b>${formatMW(Math.abs(mw))}</b> ${mw > 0 ? 'north' : 'south'}`
-        const limit = (name: string, value: number | null) =>
-          value === null ? '' : `<tr><td>${name}</td><td>${formatMW(Math.abs(value))}</td></tr>`
+        const limits: [string, number | null][] = [
+          ['North limit', point.northLimit],
+          ['South limit', point.southLimit],
+        ]
         // The earlier period's transfer at the same time, north positive as on the chart
         const p = aligned?.indexAt(point.ms)
-        const earlier =
-          p === undefined
-            ? ''
-            : priorTooltip(
-                priorPoints[p].ms,
-                [{ name: 'Transfer (north +)', colour, before: priorPoints[p].north, now: point.north }],
-                formatMW,
-                null,
-              )
-        return (
-          `<b>${tooltipTime(point.ms, null)}</b><br/><table>` +
-          `<tr><td><span style="color:${colour}">●</span> Transfer</td><td>${transfer}</td></tr>` +
-          limit('North limit', point.northLimit) +
-          limit('South limit', point.southLimit) +
-          `</table>${earlier}`
-        )
+        const before = p === undefined ? null : priorPoints[p]
+        const format = columnFormat([mw, ...limits.map(([, value]) => value ?? 0), before?.north ?? 0])
+        return tooltipHtml({
+          title: tooltipTime(point.ms, null),
+          columns: [MW_UNIT.label],
+          sections: [
+            {
+              rows: [
+                {
+                  name: mw === 0 ? 'No transfer' : `Transfer ${mw > 0 ? 'north' : 'south'}`,
+                  swatch: { colour },
+                  idle: mw === 0,
+                  cells: [format(Math.abs(mw))],
+                },
+                ...limits.flatMap(([name, value]): TooltipRow[] =>
+                  value === null ? [] : [{ name, muted: true, cells: [format(Math.abs(value))] }],
+                ),
+              ],
+            },
+            priorSection(
+              before?.ms,
+              [{ name: 'Transfer (north +)', colour, before: before?.north ?? null, now: point.north }],
+              format,
+              null,
+            ),
+          ],
+        })
       },
     },
     // Each with an id: the chart's updated in place, and a comparison put first
@@ -297,25 +313,26 @@ export function hvdcEnergyChartOptions(
       formatter: function () {
         const energy = byMs.get(this.x)
         if (!energy) return false
-        const row = (name: string, mwh: number) => {
-          const value = unit.format(mwh / unit.size)
-          return `<tr><td><span style="color:${colour}">●</span> ${name}</td><td>${mwh === 0 ? value : `<b>${value}</b>`}</td></tr>`
-        }
         // The earlier period's totals each way, and how they've changed
         const p = aligned?.indexAt(energy.ms)
         const before = p === undefined ? null : priorEnergies[p]
-        const earlier = !before
-          ? ''
-          : priorTooltip(
-              before.ms,
-              [
-                { name: 'North', colour, before: before.north / unit.size, now: energy.north / unit.size },
-                { name: 'South', colour, before: before.south / unit.size, now: energy.south / unit.size },
-              ],
-              unit.format,
-              period,
-            )
-        return `<b>${tooltipTime(energy.ms, period)}</b><br/><table>${row('North', energy.north)}${row('South', energy.south)}</table>${earlier}`
+        const ways = (['north', 'south'] as const).map((way) => ({
+          name: way === 'north' ? 'North' : 'South',
+          colour,
+          now: energy[way] / unit.size,
+          before: before && before[way] / unit.size,
+        }))
+        const format = columnFormat(ways.flatMap((way) => [way.now, way.before ?? 0]))
+        return tooltipHtml({
+          title: tooltipTime(energy.ms, period),
+          columns: [unit.label],
+          sections: [
+            {
+              rows: ways.map(({ name, now }) => ({ name, swatch: { colour }, idle: now === 0, cells: [format(now)] })),
+            },
+            priorSection(before?.ms, ways, format, period),
+          ],
+        })
       },
     },
     series: [
