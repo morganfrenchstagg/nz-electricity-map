@@ -89,6 +89,7 @@ export default function HvdcPanel({
       {...panel}
       header={header}
       headerRef={headerRef}
+      status={compactHeader ? null : lastUpdated}
       menuItems={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
     >
       <PanelToolbar layout={toolbar}>
@@ -98,7 +99,6 @@ export default function HvdcPanel({
           compare={compare}
           onCompareChange={onCompareChange}
           layout={toolbar}
-          lastUpdated={lastUpdated}
           loading={dataLoading || priorLoading}
           error={dataError}
           priorError={priorError}

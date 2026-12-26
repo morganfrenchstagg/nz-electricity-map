@@ -42,6 +42,8 @@ interface Props extends PanelProps {
   header: ReactNode
   // The site's other sections, beside the title, or in the header's menu where there's no room
   links?: PanelAction[]
+  // Before the header's buttons, where there's room for it, e.g. when the data was last updated
+  status?: string | null
   // The panel's own options, first in the header's menu
   menuItems?: PanelAction[]
   // The header row, for a panel that drops header content when it overflows
@@ -58,6 +60,7 @@ interface Props extends PanelProps {
 export default function Panel({
   header,
   links = [],
+  status,
   menuItems = [],
   headerRef,
   visible = true,
@@ -105,6 +108,11 @@ export default function Panel({
               ),
             )}
           </nav>
+        )}
+        {status && (
+          <div className="header-status">
+            <span className="status-text">{status}</span>
+          </div>
         )}
         <div className="header-actions">
           <MenuTrigger>

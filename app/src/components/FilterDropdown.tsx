@@ -6,8 +6,9 @@ import type { PopoverProps } from 'react-aria-components'
 interface OptionsPopoverProps extends Pick<PopoverProps, 'placement' | 'triggerRef'> {
   // What its options are of
   name: string
-  // Each with its swatch, when it has one
-  options: { id: string; label: string; swatch?: React.CSSProperties }[]
+  // Each with its swatch, when it has one. One that's part of another (named by
+  // `partOf`) is indented under it, and that one's mixed while only some of its parts are picked.
+  options: { id: string; label: string; swatch?: React.CSSProperties; partOf?: string; mixed?: boolean }[]
   active: Set<string>
   onChange: (active: Set<string>) => void
   // Shift-click, or Shift and Enter or Space, on an option
@@ -73,12 +74,20 @@ export function OptionsPopover({
             escapeKeyBehavior="none"
             className="filter-options"
           >
-            {options.map(({ id, label, swatch }) => (
-              <ListBoxItem key={id} id={id} textValue={label} className="menu-item" data-option={id}>
+            {options.map(({ id, label, swatch, partOf, mixed }) => (
+              <ListBoxItem
+                key={id}
+                id={id}
+                textValue={label}
+                aria-label={partOf ? `${partOf}: ${label}` : mixed ? `${label}, partly shown` : label}
+                className={partOf ? 'menu-item menu-item--part' : 'menu-item'}
+                data-option={id}
+                data-mixed={mixed || undefined}
+              >
                 {swatch && <span style={{ width: 10, height: 10, borderRadius: 3, flexShrink: 0, ...swatch }} />}
                 <span style={{ flex: 1 }}>{label}</span>
                 <span aria-hidden="true" className="filter-tick">
-                  ✓
+                  {mixed ? '–' : '✓'}
                 </span>
               </ListBoxItem>
             ))}

@@ -37,7 +37,8 @@ import type { DisplayUnit } from '../utils/format'
 import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { unitLabel } from '../utils/generators'
 import { substationsOf, substationsTitle } from '../utils/substations'
-import SeriesButtonRow, { ClearButton, SeriesButton } from './SeriesButtonRow'
+import SeriesButtonRow, { hasSeriesMenu, SeriesButton } from './SeriesButtonRow'
+import SeriesMenu from './SeriesMenu'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useCompactWhenOverflowing } from '../hooks/useCompactWhenOverflowing'
 import { useDateRangePicker } from '../hooks/useDateRangePicker'
@@ -169,7 +170,6 @@ export default function SubstationPanel({
   const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>(title)
   // A narrow panel's header menu has Clear, rather than the title
   const headerMenu = hasHeaderMenu(panel)
-  const toolbar = useToolbarLayout(dateControlsKey(dateMode, compare))
 
   const unitFor = useCallback(
     (code: string): Unit | null => {
@@ -193,7 +193,9 @@ export default function SubstationPanel({
       }
       return [
         ...codes.filter((c) => !isGeneratorCode(c)),
-        ...codes.filter(isGeneratorCode).sort((a, b) => genName(a).localeCompare(genName(b))),
+        ...codes
+          .filter(isGeneratorCode)
+          .sort((a, b) => genName(a).localeCompare(genName(b), undefined, { numeric: true })),
       ]
     },
     [substations, unitFor],
@@ -240,8 +242,6 @@ export default function SubstationPanel({
     },
     [unitFor],
   )
-
-  const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
 
   const hasGenerators = allCodes.some(isGeneratorCode)
   const generatorsShown = hasGenerators && [...effectiveCodes].some(isGeneratorCode)
@@ -299,7 +299,8 @@ export default function SubstationPanel({
   // the dashed line adds the estimate to. Compared with an earlier period, it
   // shows too, as the line the earlier one's is charted for.
   const [totalToggled, setTotalToggled] = useState<boolean | null>(null)
-  const totalShown = hasTotal && (totalToggled ?? (hasGenerators || hasSolar || prior !== null))
+  const totalByDefault = hasGenerators || hasSolar || prior !== null
+  const totalShown = hasTotal && (totalToggled ?? totalByDefault)
   const [solarToggled, setSolarToggled] = useState<boolean | null>(null)
   const solarShown = hasSolar && (solarToggled ?? true)
   const [solarDemandToggled, setSolarDemandToggled] = useState<boolean | null>(null)
@@ -356,12 +357,13 @@ export default function SubstationPanel({
     else toggleCode(code, extrasShown > 0)
   }
 
-  // Shift-click shows one series alone: a code, or one of EXTRA_SERIES with no codes
-  function isolate(series: string) {
-    setActiveCodes(new Set(EXTRA_SERIES.includes(series) ? [] : [series]))
-    setTotalToggled(series === TOTAL)
-    setSolarToggled(series === SOLAR)
-    setSolarDemandToggled(series === DEMAND_WITH_SOLAR)
+  // Shift-click shows one series alone, or the generators: codes, or one of EXTRA_SERIES with no codes
+  function isolate(series: string | string[]) {
+    const alone = [series].flat()
+    setActiveCodes(new Set(alone.filter((s) => !EXTRA_SERIES.includes(s))))
+    setTotalToggled(alone.includes(TOTAL))
+    setSolarToggled(alone.includes(SOLAR))
+    setSolarDemandToggled(alone.includes(DEMAND_WITH_SOLAR))
   }
 
   // The chart, and the unit its values are in, for its CSV
@@ -541,8 +543,38 @@ export default function SubstationPanel({
   const priorShownCodes = allCodes.filter((code) => effectiveCodes.has(code)).length
   const priorNote = totalShown && priorShownCodes + 1 > 3 ? `${TOTAL} only` : undefined
 
-  // Series buttons: the generators toggle and Total lead, then a button per bus and generator
-  const showUnitSelector = allCodes.length > 1
+  // The lines that aren't a bus's or generator's
+  const extras = [
+    ...(hasTotal ? [{ id: TOTAL, colour: TOTAL_COLOUR, shown: totalShown, setToggled: setTotalToggled }] : []),
+    ...(hasSolar
+      ? [
+          {
+            id: DEMAND_WITH_SOLAR,
+            colour: TOTAL_COLOUR,
+            shown: solarDemandShown,
+            setToggled: setSolarDemandToggled,
+          },
+          { id: SOLAR, colour: SOLAR_COLOUR, shown: solarShown, setToggled: setSolarToggled },
+        ]
+      : []),
+  ]
+  const extraButtons = extras.map(({ id, colour, shown, setToggled }) => ({
+    button: (
+      <SeriesButton
+        key={id}
+        colour={colour}
+        active={shown}
+        onClick={() => toggleExtra(shown, setToggled)}
+        onIsolate={() => isolate(id)}
+      >
+        {id}
+      </SeriesButton>
+    ),
+    dot: [{ colour, shown }],
+  }))
+
+  // The generators toggle and Total lead the buttons that can go behind the
+  // menu, which start with the distributed solar's
   const leadButtons = [
     ...(hasGenerators
       ? [
@@ -555,72 +587,85 @@ export default function SubstationPanel({
           </button>,
         ]
       : []),
-    ...(hasTotal
-      ? [
-          <SeriesButton
-            key="total"
-            colour={TOTAL_COLOUR}
-            active={totalShown}
-            onClick={() => toggleExtra(totalShown, setTotalToggled)}
-            onIsolate={() => isolate(TOTAL)}
-          >
-            {TOTAL}
-          </SeriesButton>,
-        ]
-      : []),
+    ...(hasTotal ? [extraButtons[0].button, <div key="divider" className="divider" />] : []),
   ]
-  if (leadButtons.length > 0 && (showUnitSelector || hasSolar))
-    leadButtons.push(<div key="divider" className="divider" />)
+  const leadWidth = (hasGenerators ? 125 : 0) + (hasTotal ? 80 : 0)
 
-  // Lead the buttons that can go behind "+N more", as they're long
-  const solarButtons = !hasSolar
-    ? []
-    : [
+  // One code is the only line it could be, but for the distributed solar's
+  const unitCodes = allCodes.length > 1 ? allCodes : []
+  const solarButtons = extraButtons.slice(hasTotal ? 1 : 0)
+  const seriesButtons = [
+    ...solarButtons,
+    ...unitCodes.map((code, i) => {
+      const colour = colourFor(code)
+      const shown = effectiveCodes.has(code)
+      const button = (
         <SeriesButton
-          key="solar-demand"
-          colour={TOTAL_COLOUR}
-          active={solarDemandShown}
-          onClick={() => toggleExtra(solarDemandShown, setSolarDemandToggled)}
-          onIsolate={() => isolate(DEMAND_WITH_SOLAR)}
+          key={code}
+          colour={colour}
+          active={shown}
+          onClick={() => toggleUnit(code)}
+          onIsolate={() => isolate(code)}
         >
-          {DEMAND_WITH_SOLAR}
-        </SeriesButton>,
-        <SeriesButton
-          key="solar"
-          colour={SOLAR_COLOUR}
-          active={solarShown}
-          onClick={() => toggleExtra(solarShown, setSolarToggled)}
-          onIsolate={() => isolate(SOLAR)}
-        >
-          {SOLAR}
-        </SeriesButton>,
-      ]
-
-  const unitButtons = !showUnitSelector
-    ? []
-    : allCodes.map((code, i) => {
-        const button = (
-          <SeriesButton
-            key={code}
-            colour={colourFor(code)}
-            active={effectiveCodes.has(code)}
-            onClick={() => toggleUnit(code)}
-            onIsolate={() => isolate(code)}
-          >
-            {labelFor(code)}
-          </SeriesButton>
-        )
-        // The buses come first; a divider leads the first generator, and the first
-        // bus after the distributed solar buttons
-        const afterSolar = i === 0 && solarButtons.length > 0
-        if (!afterSolar && !(i > 0 && isGeneratorCode(code) && !isGeneratorCode(allCodes[i - 1]))) return button
-        return (
+          {labelFor(code)}
+        </SeriesButton>
+      )
+      // The buses come first; a divider leads the first generator, and the first
+      // bus after the distributed solar buttons
+      const divided = i === 0 ? solarButtons.length > 0 : isGeneratorCode(code) && !isGeneratorCode(unitCodes[i - 1])
+      return {
+        button: divided ? (
           <div key={code} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <div className="divider" />
             {button}
           </div>
-        )
-      })
+        ) : (
+          button
+        ),
+        dot: [{ colour, shown }],
+      }
+    }),
+  ]
+
+  // Every line in the menu, the generators under one option for them all
+  const codeOption = (code: string) => ({ id: code, label: labelFor(code), colour: colourFor(code) })
+  const generatorOptions = unitCodes.filter(isGeneratorCode).map(codeOption)
+  const seriesMenu = {
+    name: 'Series',
+    options: [
+      ...extras.map(({ id, colour }) => ({ id, label: id, colour })),
+      ...unitCodes.filter((code) => !isGeneratorCode(code)).map(codeOption),
+      ...(generatorOptions.length > 1
+        ? [{ id: 'generators', label: 'Generators', colour: generatorOptions[0].colour, parts: generatorOptions }]
+        : generatorOptions),
+    ],
+    shown: new Set([
+      ...extras.filter(({ shown }) => shown).map(({ id }) => id),
+      ...unitCodes.filter((code) => effectiveCodes.has(code)),
+    ]),
+    onChange: pickSeries,
+    onIsolate: isolate,
+    filtered:
+      unitCodes.some((code) => !effectiveCodes.has(code)) ||
+      extras.some(({ id, shown }) => shown !== (id === TOTAL ? totalByDefault : true)),
+    cleared: nothingSelected,
+    // A lone code always shows
+    onClear: unitCodes.length > 0 ? clearOrSelectAll : undefined,
+  }
+
+  function pickSeries(picked: Set<string>) {
+    // Hiding the only one showing shows them all, as its button does
+    if (picked.size === 0) return selectAll()
+    for (const { id, shown, setToggled } of extras) if (picked.has(id) !== shown) setToggled(picked.has(id))
+    if (unitCodes.some((code) => picked.has(code) !== effectiveCodes.has(code)))
+      setActiveCodes(new Set(unitCodes.filter((code) => picked.has(code))))
+  }
+
+  const narrow = hasSeriesMenu(panel, leadWidth)
+  const toolbar = useToolbarLayout(
+    `${narrow} ${leadWidth} ${seriesButtons.length} ${dateControlsKey(dateMode, compare)}`,
+  )
+  const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
 
   const header = (
     // Past two, the title names only the first, so the line under it names them all
@@ -639,41 +684,37 @@ export default function SubstationPanel({
       {...panel}
       header={header}
       headerRef={headerRef}
+      status={compactHeader ? null : lastUpdated}
       menuItems={headerMenu ? [{ label: 'Clear selection', onClick: onClear }] : undefined}
     >
       <PanelToolbar layout={toolbar}>
+        {narrow && seriesButtons.length > 0 && <SeriesMenu {...seriesMenu} iconOnly={toolbar.shortLabels} />}
         <DateControls
           dateMode={dateMode}
           picker={datePicker}
           compare={compare}
           onCompareChange={onCompareChange}
           layout={toolbar}
-          lastUpdated={lastUpdated}
           loading={dataLoading || waitingForSolar || priorNode.loading}
           error={dataError}
           priorError={priorNode.error !== null}
           empty={allCodes.length === 0}
         />
+        {!narrow && seriesButtons.length > 0 && (
+          <SeriesButtonRow
+            lead={leadButtons}
+            leadWidth={leadWidth}
+            items={seriesButtons}
+            noun="series"
+            menu={seriesMenu}
+            layout={toolbar}
+          />
+        )}
         <ChartTools
           collapsed={toolbar.collapseTools}
           download={{ options: chartOptions, unit: chart?.unit, period: aggregatePeriod }}
         />
       </PanelToolbar>
-
-      {(leadButtons.length > 0 || solarButtons.length > 0 || unitButtons.length > 0) && (
-        <div className="section">
-          <SeriesButtonRow
-            lead={leadButtons}
-            noun="series"
-            items={[...solarButtons, ...unitButtons]}
-            trail={
-              unitButtons.length > 0
-                ? [<ClearButton key="clear" cleared={nothingSelected} onClick={clearOrSelectAll} />]
-                : []
-            }
-          />
-        </div>
-      )}
 
       {/* Chart area */}
       <div style={{ paddingTop: 'var(--space-md)', flex: 1, minHeight: 0, height: '100%' }}>

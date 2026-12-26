@@ -199,7 +199,7 @@ select {
   text-align: center;
 }
 
-/* Loading, error and "Last updated" text in a toolbar */
+/* Loading, error and "Last updated" text in a panel's header or toolbar */
 .status-text {
   flex-shrink: 0;
   color: var(--color-text-muted);
@@ -383,6 +383,43 @@ select {
   gap: var(--space-2xs);
 }
 
+/* A panel's status, beside its buttons. It gives way to the rest of the header:
+   text that doesn't fit wraps to a second line, under a first of just the
+   ::before, and is clipped. */
+.header-status {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  height: var(--control-height);
+  margin-left: auto;
+  overflow: hidden;
+}
+
+/* Which has taken the room between them */
+.header-status ~ .header-actions {
+  margin-left: 0;
+}
+
+/* GeneratorPanel's capacity readout, between the status and the buttons */
+.header-readout,
+.header-readout ~ .header-actions {
+  order: 1;
+}
+
+.header-status::before {
+  width: 0;
+  height: 100%;
+  content: '';
+}
+
+.header-status > .status-text {
+  white-space: nowrap;
+}
+
 /* The buttons at the end of a panel's header */
 .header-actions {
   display: flex;
@@ -409,35 +446,7 @@ select {
   cursor: default;
 }
 
-/* DateControls' "Last updated", or Loading, in the room left between the
-   controls and the buttons at the toolbar's end. Always keeps enough for
-   Loading, so the controls don't change as it comes and goes. Text that doesn't
-   fit wraps to a second line, under a first of just the ::before, and is clipped. */
-.toolbar-status {
-  display: flex;
-  flex: 1 1 0;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: center;
-  min-width: 56px;
-  height: 20px;
-  overflow: hidden;
-}
-
-.toolbar-status::before {
-  width: 0;
-  height: 100%;
-  content: '';
-}
-
-.toolbar-last-updated {
-  display: flex;
-  align-items: center;
-  gap: var(--space-lg);
-  white-space: nowrap;
-}
-
-/* Loading in the compact toolbar: a bar sliding along its bottom edge. No box
+/* Loading, in a panel's toolbar: a bar sliding along its bottom edge. No box
    of its own, which would take up a gap in the toolbar. */
 .toolbar-progress {
   display: contents;
@@ -985,7 +994,7 @@ select {
 
 /* A chart series toggle: a dot of --series-colour, filled along with a tint of
    the button while it's showing. Narrow sides, so a row fits as many as it can
-   before "+N more". */
+   before the menu's "+N". */
 .series-button {
   display: inline-flex;
   align-items: center;
@@ -1026,24 +1035,38 @@ select {
   }
 }
 
-/* Wrapped, once "+N more" is opened */
+/* Fills its toolbar between the dates and the chart's buttons, and as tall as them */
 .series-row {
-  row-gap: 6px;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
 }
 
-/* "+N more" and the substation generators toggle */
+.series-row .series-button {
+  height: var(--control-height);
+  border-radius: calc(var(--control-height) / 2);
+}
+
+/* SeriesDots */
+.series-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.series-dots > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* The menu's button and the substation generators toggle */
 .series-button--neutral {
   flex-shrink: 0;
 }
 
 .series-button--neutral::before {
   content: none;
-}
-
-/* At the row's far end, whatever's in it, its text in line with the buttons above */
-.series-clear {
-  margin-right: calc(-1 * var(--space-md));
-  margin-left: auto;
 }
 
 /* Not aria-pressed: the generators toggle's label already says Show or Hide */
@@ -1421,8 +1444,18 @@ select {
   visibility: hidden;
 }
 
-[data-selected] > .filter-tick {
+:is([data-selected], [data-mixed]) > .filter-tick {
   visibility: visible;
+}
+
+/* One that's part of the option over it */
+.filter-options .menu-item--part {
+  padding-left: calc(var(--space-xl) + 18px);
+}
+
+/* Room for all the fuels, where the window has it */
+.filter-dialog:has(.series-menu-footer) .filter-options {
+  max-height: min(55dvh, 480px);
 }
 
 /* Lined up with the options over it */
@@ -1432,15 +1465,15 @@ select {
   border-top: 1px solid var(--color-border);
 }
 
-/* FuelMenu's Clear, at the end after any setting */
-.fuel-menu-footer {
+/* SeriesMenu's Clear, at the end after any setting */
+.series-menu-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xl);
 }
 
-.fuel-menu-footer > .button-secondary {
+.series-menu-footer > .button-secondary {
   margin-left: auto;
 }
 
@@ -1626,11 +1659,6 @@ select {
 
   :is(.header-actions, .header-links) {
     gap: var(--space-md);
-  }
-
-  /* So wrapped rows' areas don't overlap */
-  .series-row {
-    row-gap: 12px;
   }
 
   :is(

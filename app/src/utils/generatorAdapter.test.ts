@@ -353,6 +353,28 @@ describe('createGeneratorAdapter', () => {
     expect(adapter.labelFor('XYZ2201')).toBe('XYZ2201')
   })
 
+  it("names units' buttons without the generator, unless that's all there is", () => {
+    const unit = ATI.units[0]
+    const huntly = {
+      ...ATI,
+      name: 'Huntly',
+      units: ['Huntly Rankine 1', 'Huntly', 'Taranaki Combined Cycle'].map((name, i) => ({
+        ...unit,
+        name,
+        node: `HLY2201 HLY${i}`,
+      })),
+    }
+    const labels = (adapter: ReturnType<typeof createGeneratorAdapter>) =>
+      huntly.units.map((u) => adapter.shortLabelFor(u.node))
+    expect(labels(createGeneratorAdapter(huntly, null))).toEqual(['Rankine 1', 'Huntly', 'Taranaki Combined Cycle'])
+    // Several generators' need it, though only once
+    expect(labels(createMultiGeneratorAdapter([huntly, TAP], null))).toEqual([
+      'Huntly Rankine 1',
+      'Huntly',
+      'Huntly — Taranaki Combined Cycle',
+    ])
+  })
+
   it('colours units by fuel', () => {
     const adapter = createGeneratorAdapter(ATI, null)
     expect(adapter.colourFor('ATI2201 ATI0')).toBe(fuelColour('Hydro'))

@@ -1,7 +1,11 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { Button, DialogTrigger } from 'react-aria-components'
+import type { ToolbarLayout } from '../hooks/useToolbarLayout'
 import { OptionsPopover } from './FilterDropdown'
+import type { PanelProps } from './Panel'
+import SeriesMenu from './SeriesMenu'
+import type { SeriesMenuProps } from './SeriesMenu'
 
 const GAP = 6
 
@@ -96,7 +100,7 @@ export function SeriesGroupButton({
         </svg>
         {/* Measured without which one's showing, which is cut short where there's no room for it. So
             picking one of them from its menu never puts it, and the menu, or any other button behind
-            "+N more". */}
+            "+N". */}
         {only && !measuring ? (
           <span className="series-group-label" title={`${label}: ${only.shortLabel}`}>
             <span>{label}</span>
@@ -132,45 +136,64 @@ export function SeriesGroupButton({
   )
 }
 
-const NEUTRAL_CLASS = 'series-button series-button--neutral hit-area'
+// Narrowest panel with a row of series buttons. On phones, and panels as
+// narrow, few of them would fit, so they're a SeriesMenu instead.
+const MENU_BELOW_PX = 480
 
-// Deselects every series in a row, or selects them all again once cleared
-export function ClearButton({ cleared, onClick }: { cleared: boolean; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="button-ghost series-clear hit-area">
-      {cleared ? 'Select all' : 'Clear'}
-    </button>
-  )
+// `leadWidth` is for a row whose fixed buttons need more than that
+export function hasSeriesMenu(
+  { isMobile = false, expanded, panelWidth }: Pick<PanelProps, 'isMobile' | 'expanded' | 'panelWidth'>,
+  leadWidth = 0,
+) {
+  // On mobile the panel's always expanded, and its width the window's
+  return (isMobile || !expanded) && panelWidth < MENU_BELOW_PX + leadWidth / 2
+}
+
+// Room kept for the buttons before the toolbar gives anything up for them: about
+// this much for each, for a couple of them and the menu's
+const ITEM_PX = 100
+const ROOMY_PX = 260
+// And after that, just the menu's
+const TIGHT_PX = 95
+
+// A button, or a few joined into one, with its key
+export interface SeriesItem {
+  button: ReactElement
+  // Its dot on the menu's button, split between its series
+  dot: { colour: string; shown: boolean }[]
 }
 
 interface Props {
-  // Always shown, at the start of the row
+  // Always shown, at the start of the row, and about how wide they are, gaps included
   lead?: ReactElement[]
-  // As many as fit on one line after the lead; the rest collapse behind "+N more"
-  items: ReactElement[]
+  leadWidth?: number
+  // As many as fit after the lead, the rest behind the menu
+  items: SeriesItem[]
   // What the items are, e.g. "fuels", to count them by once none fit
   noun: string
-  // The key of an item to show even if it's past those that fit, in place of the last of them
-  keep?: ReactElement['key']
-  // Always shown, at the end of the row (after "+N more")
-  trail?: ReactElement[]
+  // For all of the items, not just those behind it
+  menu: Omit<SeriesMenuProps, 'iconOnly' | 'more'>
+  layout: ToolbarLayout
 }
 
-// A row of series buttons that never overflows its width: whatever doesn't fit
-// on one line goes behind a "+N more" button, which expands the row to wrap.
-// With room for only one, they all do, unless it's the one to keep.
-export default function SeriesButtonRow({ lead = [], items, noun, keep, trail = [] }: Props) {
+// A row of series buttons filling a panel's toolbar, between the dates and the
+// chart's buttons. Whatever doesn't fit goes behind a "+N" button, with a dot
+// for each, which opens a menu of them all, Clear included. With room for only
+// one they all do, unless it's the only one showing, which always has a place.
+export default function SeriesButtonRow({ lead = [], leadWidth = 0, items, noun, menu, layout }: Props) {
   const rowRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const [fitCount, setFitCount] = useState(items.length)
-  const [expanded, setExpanded] = useState(false)
-  const keepIndex = keep == null ? -1 : items.findIndex((item) => item.key === keep)
+  // Whether there's room for the menu's dots when it's the only one
+  const [dotsFit, setDotsFit] = useState(true)
+  const active = items.filter(({ dot }) => dot.some(({ shown }) => shown))
+  const keepIndex = active.length === 1 ? items.indexOf(active[0]) : -1
   // Those shown, of the items or their widths, with room for `count`
   const firstOf = <T,>(all: T[], count: number): T[] =>
     count > 0 && keepIndex >= count ? [...all.slice(0, count - 1), all[keepIndex]] : all.slice(0, count)
 
-  // Fits items against the hidden copy's natural widths, leaving room for
-  // "+N more" when some don't fit. Re-run after every render (labels change
+  // Fits items against the hidden copy's natural widths, leaving room for the
+  // menu's button when some don't fit. Re-run after every render (labels change
   // width, e.g. Hide/Show generators) and whenever the row resizes.
   const updateFitRef = useRef(() => {})
   useLayoutEffect(() => {
@@ -179,25 +202,25 @@ export default function SeriesButtonRow({ lead = [], items, noun, keep, trail = 
       const measure = measureRef.current
       if (!row || !measure) return
       const widths = [...measure.children].map((el) => el.getBoundingClientRect().width)
-      const moreWidth = widths.pop() ?? 0
-      const leadWidths = widths.slice(0, lead.length)
-      const itemWidths = widths.slice(lead.length, lead.length + items.length)
-      const trailWidths = widths.slice(lead.length + items.length)
+      const leadWidths = widths.splice(0, lead.length)
+      const itemWidths = widths.splice(0, items.length)
+      const [clearWidth, ...moreWidths] = widths
       const lineWidth = (ws: number[]) => ws.reduce((sum, w) => sum + w, 0) + GAP * Math.max(0, ws.length - 1)
       const available = row.getBoundingClientRect().width
-      let count = itemWidths.length
+      let count = items.length
       while (
         count > 0 &&
         lineWidth([
           ...leadWidths,
           ...firstOf(itemWidths, count),
-          ...(count < itemWidths.length ? [moreWidth] : []),
-          ...trailWidths,
+          count < items.length ? moreWidths[items.length - count] : clearWidth,
         ]) > available
       )
         count--
       // One on its own says little about the rest, so it joins them, unless it's the one to keep
-      setFitCount(count === 1 && itemWidths.length > 1 && keepIndex === -1 ? 0 : count)
+      const fitting = count === 1 && items.length > 1 && keepIndex === -1 ? 0 : count
+      setFitCount(fitting)
+      setDotsFit(fitting > 0 || lineWidth([...leadWidths, moreWidths[items.length]]) <= available)
     }
     updateFitRef.current()
   })
@@ -207,41 +230,80 @@ export default function SeriesButtonRow({ lead = [], items, noun, keep, trail = 
     return () => observer.disconnect()
   }, [])
 
-  const hiddenCount = items.length - fitCount
-  // Kept to one line, which cuts a group's label short rather than wrapping,
-  // unless it's opened or even its fixed buttons might not fit
-  const wraps = fitCount === 0 || (expanded && hiddenCount > 0)
+  const shownItems = firstOf(items, fitCount)
+  const hidden = items.filter((item) => !shownItems.includes(item))
+  const clear = menu.onClear && (
+    <button onClick={menu.onClear} className="button-ghost hit-area">
+      {menu.cleared ? 'Select all' : 'Clear'}
+    </button>
+  )
+  // The menu's button, with so many behind it
+  const moreLabel = (count: number, dots: SeriesItem[]) => (
+    <>
+      {count === items.length ? `${count} ${noun}` : `+${count}`}
+      {dots.length > 0 && <SeriesDots items={dots} />}
+    </>
+  )
   return (
-    <div
-      ref={rowRef}
-      className="series-row"
-      style={{
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        flexWrap: wraps ? 'wrap' : 'nowrap',
-        columnGap: GAP,
-      }}
-    >
-      {lead}
-      {expanded || hiddenCount <= 0 ? items : firstOf(items, fitCount)}
-      {hiddenCount > 0 && (
-        <button onClick={() => setExpanded((v) => !v)} className={NEUTRAL_CLASS}>
-          {expanded ? 'Show fewer ▲' : fitCount === 0 ? `${hiddenCount} ${noun} ▼` : `+${hiddenCount} more ▼`}
-        </button>
-      )}
-      {trail}
-      {/* Zero-size, clipped copy of every button at its natural width, for measuring */}
-      <div aria-hidden style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden', visibility: 'hidden' }}>
-        <div ref={measureRef} style={{ display: 'flex', alignItems: 'center', gap: GAP, width: 'max-content' }}>
-          <MeasuringContext.Provider value={true}>
-            {lead}
-            {items}
-            {trail}
-          </MeasuringContext.Provider>
-          <button className={NEUTRAL_CLASS}>{`+${items.length} more ▼`}</button>
+    <>
+      <div className="divider" />
+      <div
+        ref={rowRef}
+        className="series-row"
+        style={{
+          gap: GAP,
+          minWidth: leadWidth + (layout.compactLead ? TIGHT_PX : Math.min(ROOMY_PX, items.length * ITEM_PX)),
+        }}
+      >
+        {lead}
+        {shownItems.map(({ button }) => button)}
+        {hidden.length > 0 ? (
+          <SeriesMenu
+            {...menu}
+            more={{
+              label: moreLabel(hidden.length, dotsFit ? hidden : []),
+              name: hidden.length === items.length ? `${items.length} ${noun}` : `+${hidden.length} more`,
+            }}
+          />
+        ) : (
+          clear
+        )}
+        {/* Zero-size, clipped copy of every button at its natural width, for measuring */}
+        <div
+          aria-hidden
+          style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden', visibility: 'hidden' }}
+        >
+          <div ref={measureRef} style={{ display: 'flex', alignItems: 'center', width: 'max-content' }}>
+            <MeasuringContext.Provider value={true}>
+              {lead}
+              {items.map(({ button }) => button)}
+              {clear ?? <span />}
+            </MeasuringContext.Provider>
+            {/* The menu's button with each number of items there could be behind it. With none, it's just its text. */}
+            {Array.from({ length: items.length + 1 }, (_, n) => (
+              <button key={n} className="series-button series-button--neutral">
+                {moreLabel(n || items.length, items.slice(0, n))}
+                <span className="dropdown-chevron">▾</span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+    </>
+  )
+}
+
+// A dot for each button behind the menu, with a half for each of a pair's
+// series, faded while they're hidden
+function SeriesDots({ items }: { items: SeriesItem[] }) {
+  return (
+    <span aria-hidden="true" className="series-dots">
+      {items.map(({ button, dot }) => {
+        const [first, last = first] = dot.map(({ colour, shown }) =>
+          shown ? colour : `color-mix(in srgb, ${colour} 20%, var(--color-surface))`,
+        )
+        return <span key={button.key} style={{ background: `linear-gradient(90deg, ${first} 50%, ${last} 50%)` }} />
+      })}
+    </span>
   )
 }
