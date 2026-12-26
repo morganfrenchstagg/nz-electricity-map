@@ -267,7 +267,7 @@ export function viewLabel(mode: DateMode): string {
   }
 }
 
-// The compare button's label, kept short: the menu has the dates
+// The compare button's tooltip, kept short: the menu has the dates
 export function compareButtonLabel(mode: DateMode, period: PriorPeriod | null): string {
   if (!period) return 'Compare'
   switch (period.option) {

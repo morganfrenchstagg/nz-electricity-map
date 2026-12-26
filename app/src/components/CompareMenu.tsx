@@ -13,6 +13,7 @@ import {
 } from '../utils/compare'
 import type { Compare, CompareOption, PriorPeriod } from '../utils/compare'
 import { CompareCalendar } from './LazyDatePickers'
+import WithTooltip from './WithTooltip'
 
 const OFF = 'off'
 
@@ -20,15 +21,13 @@ interface Props {
   dateMode: DateMode
   compare: Compare | null
   onCompareChange: (compare: Compare | null) => void
-  // Just its icon, in a toolbar too narrow for its label (see useToolbarLayout)
-  iconOnly: boolean
 }
 
 // The button after the period toggle that compares the view with an earlier
 // period, charted as dotted lines (see utils/compare). It opens a list of the
 // view's choices, each with the dates it compares with, and a calendar to
 // pick a custom start from.
-export default function CompareMenu({ dateMode, compare, onCompareChange, iconOnly }: Props) {
+export default function CompareMenu({ dateMode, compare, onCompareChange }: Props) {
   const [open, setOpen] = useState(false)
   const options = compareOptions(dateMode)
   const period = priorPeriod(dateMode, compare)
@@ -63,25 +62,23 @@ export default function CompareMenu({ dateMode, compare, onCompareChange, iconOn
     return (
       <Button isDisabled aria-label="Compare: All has no earlier period" className="dropdown-button">
         <CompareIcon />
-        {!iconOnly && 'Compare'}
       </Button>
     )
   }
 
-  const label = compareButtonLabel(dateMode, period)
+  // Just an icon, so named in its tooltip
+  const label = `${period ? 'Compare: ' : ''}${compareButtonLabel(dateMode, period)}`
 
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <Button
-        aria-label={iconOnly ? (period ? `Compare: ${label}` : label) : undefined}
-        className={period ? 'dropdown-button is-active' : 'dropdown-button'}
-      >
-        <CompareIcon />
-        {!iconOnly && label}
-        <span aria-hidden="true" className="dropdown-chevron">
-          ▾
-        </span>
-      </Button>
+      <WithTooltip label={label}>
+        <Button aria-label={label} className={period ? 'dropdown-button is-active' : 'dropdown-button'}>
+          <CompareIcon />
+          <span aria-hidden="true" className="dropdown-chevron">
+            ▾
+          </span>
+        </Button>
+      </WithTooltip>
       <Popover placement="bottom start" offset={4} className="popover">
         <Dialog aria-label="Compare with" className="compare-dialog">
           <ListBox

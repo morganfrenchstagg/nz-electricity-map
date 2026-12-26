@@ -207,7 +207,7 @@ export default function GeneratorPanel({
 
   const narrow = hasSeriesMenu(panel)
   const toolbar = useToolbarLayout(
-    `${narrow} ${buttonCodes.length} ${viewMode === 'offers' ? viewMode : dateControlsKey(dateMode, compare)}`,
+    `${narrow} ${buttonCodes.length} ${viewMode === 'offers' ? viewMode : dateControlsKey(dateMode)}`,
   )
   const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
   const {

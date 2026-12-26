@@ -20,7 +20,7 @@ interface ToggleOption {
 
 interface ToggleGroupProps {
   options: ToggleOption[]
-  // Render as a dropdown, for toolbars too narrow for the buttons
+  // Render as a dropdown, for toolbars too narrow for the buttons, or always (the island's)
   compact?: boolean
   // The dropdown's button has the option's label rather than its menuLabel, for toolbars narrower still
   short?: boolean

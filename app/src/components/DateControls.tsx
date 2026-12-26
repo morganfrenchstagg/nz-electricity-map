@@ -26,8 +26,8 @@ interface Props {
 }
 
 // Names the controls the toolbar has for a view, for useToolbarLayout
-export function dateControlsKey(dateMode: DateMode, compare: Compare | null): string {
-  return `${dateMode.kind} ${isAggregateMode(dateMode) ? dateMode.aggregation : ''} ${compare ?? ''}`
+export function dateControlsKey(dateMode: DateMode): string {
+  return `${dateMode.kind} ${isAggregateMode(dateMode) ? dateMode.aggregation : ''}`
 }
 
 // The period toggle with its date range picker's calendar button (and the 90d,
@@ -99,12 +99,7 @@ export default function DateControls({
           national={national}
         />
       )}
-      <CompareMenu
-        dateMode={dateMode}
-        compare={compare}
-        onCompareChange={onCompareChange}
-        iconOnly={layout.compactCompare}
-      />
+      <CompareMenu dateMode={dateMode} compare={compare} onCompareChange={onCompareChange} />
       {/* No room to spare for text that comes and goes, so a bar along the toolbar's edge */}
       {loading && <div role="progressbar" aria-label="Loading" className="toolbar-progress" />}
       {error && !empty && (

@@ -38,7 +38,7 @@ export default function HvdcPanel({
   ...panel
 }: Props) {
   const [headerRef, compactHeader] = useCompactWhenOverflowing<HTMLDivElement>()
-  const toolbar = useToolbarLayout(dateControlsKey(dateMode, compare))
+  const toolbar = useToolbarLayout(dateControlsKey(dateMode))
   const headerMenu = hasHeaderMenu(panel)
   const lastUpdated = useLastUpdated(recentData, dateMode)
   const datePicker = useDateRangePicker(dateMode, onDateModeChange, toolbar.compactDates)
