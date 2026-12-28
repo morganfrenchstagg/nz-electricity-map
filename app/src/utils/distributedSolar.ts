@@ -1,5 +1,5 @@
-import Highcharts from 'highcharts'
 import type { SolarEnergy, SolarProduction } from '../api'
+import { clockTime } from './chart'
 import { nzLocalMs, nzWallClockMs } from './time'
 
 // The estimate has a point every 15 minutes
@@ -162,6 +162,6 @@ export function distributedSolarEnergy(
 // of now (see solarSoFar), or null
 export function solarPeriodNote(period: SolarPeriod | undefined): string | null {
   return period?.until !== undefined
-    ? `Today's embedded solar estimated up to ${Highcharts.dateFormat('%I:%M %p', period.until)}, from satellite readings`
+    ? `Today's embedded solar estimated up to ${clockTime(period.until)}, from satellite readings`
     : null
 }

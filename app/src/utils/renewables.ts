@@ -8,15 +8,17 @@ import {
   dataInterval,
   midnightPlotLines,
   timeChartAccessibility,
+  timeCrosshair,
   tooltipTime,
   withGaps,
 } from './chart'
 import type { AlignedPrior } from './compareChart'
-import { priorDescription, priorLine } from './compareChart'
+import { priorDescription, priorLine, priorSection } from './compareChart'
 import type { PriorPeriod } from './compare'
 import { PERCENT_UNIT } from './format'
 import type { DisplayUnit } from './format'
 import { nzLocalMs } from './time'
+import { tooltipHtml } from './tooltipHtml'
 
 // What was generated at a row of the data, and how much of it from renewable
 // fuels: MW, or on the aggregate views MWh. The percentage is null where
@@ -148,6 +150,7 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
       type: 'datetime',
       dateTimeLabelFormats: DATETIME_LABEL_FORMATS,
       plotLines: isAggregate ? [] : midnightPlotLines(times),
+      crosshair: timeCrosshair(false),
     },
     yAxis: {
       title: { text: PERCENT_UNIT.label },
@@ -162,19 +165,24 @@ export function renewableChartOptions({ data, shares, place, aggregatePeriod, pr
         const r = rowByMs.get(this.x)
         const share = r === undefined ? null : shares[r]
         if (!share || share.percent === null) return false
-        const muted = 'color:var(--color-text-muted)'
+        const percent = (value: number) => formatRenewablePercent(value, 1)
         // The earlier period's share at the same time, and how it's changed since
         const p = prior?.aligned.indexAt(this.x)
         const before = p === undefined ? null : (prior?.shares[p].percent ?? null)
-        const earlier =
-          p === undefined || before === null
-            ? ''
-            : `<br/><span style="${muted}">${tooltipTime(prior!.ms[p], aggregatePeriod)}: <b>${formatRenewablePercent(before, 1)}</b> · ${pointsChange(share.percent, before)}</span>`
-        return (
-          `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/>` +
-          `<span style="color:${RENEWABLE_COLOUR}">●</span> ${RENEWABLE}: <b>${formatRenewablePercent(share.percent, 1)}</b>` +
-          earlier
-        )
+        return tooltipHtml({
+          title: tooltipTime(this.x, aggregatePeriod),
+          columns: [],
+          sections: [
+            { rows: [{ name: RENEWABLE, swatch: { colour: RENEWABLE_COLOUR }, cells: [percent(share.percent)] }] },
+            priorSection(
+              p === undefined ? undefined : prior?.ms[p],
+              [{ name: RENEWABLE, colour: RENEWABLE_COLOUR, before, now: share.percent }],
+              percent,
+              aggregatePeriod,
+              pointsChange,
+            ),
+          ],
+        })
       },
     },
     // Each with an id, as the chart's updated in place

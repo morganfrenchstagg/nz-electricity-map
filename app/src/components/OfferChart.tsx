@@ -5,8 +5,10 @@ import type { OffersData } from '../api'
 import type { GeneratorNode, RecentData } from '../types'
 import { tradingPeriodDispatch } from '../hooks/useOffers'
 import { fuelColour } from '../utils/colours'
-import { formatMW } from '../utils/format'
+import { columnFormat, formatMW, MW_UNIT } from '../utils/format'
 import { CHART_CONTAINER_PROPS, FIT_TO_CONTAINER, chartAccessibility } from '../utils/chart'
+import { PRICE_COLUMN } from '../utils/nodeChart'
+import { tooltipHtml } from '../utils/tooltipHtml'
 
 // The lines marking where the offers were dispatched, labelled with a white
 // outline so they read over the offers
@@ -58,11 +60,9 @@ function trancheOf(point: Highcharts.Point): Tranche | undefined {
   return (point as unknown as { custom?: Tranche }).custom
 }
 
-// A tranche's unit, size and price, for its tooltip row and, without the HTML,
-// its screen reader description
-function trancheText(custom: Tranche): string {
-  const trancheStr = custom.tranche != null ? ` (tranche ${custom.tranche})` : ''
-  return `${custom.label}${trancheStr}: <b>${formatMW(custom.mw)}</b> at <b>${formatPrice(custom.price)}</b>`
+// e.g. "Unit 1, tranche 2"
+function trancheName({ label, tranche }: Tranche): string {
+  return tranche != null ? `${label}, tranche ${tranche}` : label
 }
 
 function getUnitNodes(node: GeneratorNode): { node: string; fuel: string; label: string }[] {
@@ -168,7 +168,7 @@ export default function OfferChart({ offersData, dispatch, shownCodes, tradingPe
           point: {
             descriptionFormatter: (point) => {
               const custom = trancheOf(point)
-              return custom ? trancheText(custom) : ''
+              return custom ? `${trancheName(custom)}: ${formatMW(custom.mw)} at ${formatPrice(custom.price)}` : ''
             },
           },
         },
@@ -301,15 +301,24 @@ export default function OfferChart({ offersData, dispatch, shownCodes, tradingPe
       tooltip: {
         useHTML: true,
         formatter: function () {
-          const pts = this.points ?? [this]
-          const rows = pts
-            .map((p) => {
-              const custom = trancheOf(p)
-              if (!custom) return null
-              return `<span style="color:${p.color as string}">●</span> ${trancheText(custom)}`
-            })
-            .filter(Boolean)
-          return rows.length ? rows.join('<br/>') : false
+          const tranches = (this.points ?? [this]).flatMap((p) => {
+            const tranche = trancheOf(p)
+            return tranche ? [{ ...tranche, colour: p.color as string }] : []
+          })
+          if (tranches.length === 0) return false
+          const format = columnFormat(tranches.map(({ mw }) => mw))
+          return tooltipHtml({
+            columns: [MW_UNIT.label, PRICE_COLUMN],
+            sections: [
+              {
+                rows: tranches.map((tranche) => ({
+                  name: trancheName(tranche),
+                  swatch: { colour: tranche.colour },
+                  cells: [format(tranche.mw), tranche.price.toFixed(2)],
+                })),
+              },
+            ],
+          })
         },
         shared: true,
       },

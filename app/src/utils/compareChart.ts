@@ -3,6 +3,7 @@ import type { AggregatePeriod } from '../hooks/useAggregates'
 import { tooltipTime, withGaps } from './chart'
 import { shiftedMs } from './compare'
 import type { PriorPeriod } from './compare'
+import type { TooltipRow, TooltipSection } from './tooltipHtml'
 
 // How an earlier period compared with a view (see utils/compare) is charted:
 // dotted lines over the view's own, moved forward onto its times. They aren't
@@ -115,12 +116,21 @@ export function priorTotalLine(options: PriorLineOptions): Highcharts.SeriesLine
 }
 
 // The change from an earlier value to the view's, e.g. "+12 MW (+5%)", as
-// precise as the larger of the values it's between, rather than more so
-export function changeText(now: number, before: number, format: (value: number, like?: number) => string): string {
+// precise as the larger of the values it's between, rather than more so.
+// `withPercent` false leaves the percentage off, where there's no room for it.
+export function changeText(
+  now: number,
+  before: number,
+  format: (value: number, like?: number) => string,
+  withPercent = true,
+): string {
   const diff = now - before
-  const sign = diff === 0 ? '±' : diff < 0 ? '−' : '+'
-  const pct = before !== 0 ? ` (${sign}${Math.abs(Math.round((diff / before) * 100))}%)` : ''
-  return `${sign}${format(Math.abs(diff), Math.max(Math.abs(now), Math.abs(before)))}${pct}`
+  const size = format(Math.abs(diff), Math.max(Math.abs(now), Math.abs(before)))
+  // Too small a change to show is none
+  const sign = parseFloat(size) === 0 ? '±' : diff < 0 ? '−' : '+'
+  const pct =
+    withPercent && sign !== '±' && before !== 0 ? ` (${sign}${Math.abs(Math.round((diff / before) * 100))}%)` : ''
+  return `${sign}${size}${pct}`
 }
 
 export interface PriorTooltipEntry {
@@ -131,24 +141,29 @@ export interface PriorTooltipEntry {
   now: number | null
 }
 
-// The earlier period's part of a tooltip: what it's compared to, then each
-// entry's earlier value and how the view's has changed from it. Unnamed, like
-// the view's own rows, where those are a single series left unnamed
-// (`showName`) and it has just the one entry too.
-export function priorTooltip(
+// The earlier period's section of a tooltip: what it's compared to, then each
+// entry's earlier value and how the view's has changed from it. Null where
+// there's nothing earlier.
+export function priorSection(
   priorMs: number | undefined,
   entries: PriorTooltipEntry[],
   format: (value: number) => string,
   period: AggregatePeriod | null,
-  showName = true,
-): string {
-  const rows = entries.filter((e) => e.before !== null)
-  if (priorMs === undefined || rows.length === 0) return ''
-  const named = showName || rows.length > 1
-  const row = ({ name, colour, before, now }: PriorTooltipEntry) =>
-    `<tr><td><span style="color:${priorColour(colour)}">┅</span> ${named ? name : ''}</td><td><b>${format(before!)}</b></td>` +
-    `<td style="color:var(--color-text-muted);padding-left:var(--space-md)">${now !== null ? changeText(now, before!, format) : ''}</td></tr>`
-  return `<table style="margin-top:var(--space-sm)"><tr><td colspan="3" class="eyebrow">Compared to ${tooltipTime(priorMs, period)}</td></tr>${rows.map(row).join('')}</table>`
+  change: (now: number, before: number) => string = (now, before) => changeText(now, before, format),
+): TooltipSection | null {
+  if (priorMs === undefined) return null
+  const rows = entries.flatMap(({ name, colour, before, now }): TooltipRow[] =>
+    before === null
+      ? []
+      : [
+          {
+            name,
+            swatch: { colour: priorColour(colour), kind: 'dotted' },
+            cells: [format(before), now === null ? null : change(now, before)],
+          },
+        ],
+  )
+  return { heading: `Compared to ${tooltipTime(priorMs, period)}`, rows }
 }
 
 // The end of a chart's description for screen readers, when it's compared

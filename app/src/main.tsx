@@ -31,7 +31,17 @@ Highcharts.setOptions({
   xAxis: AXIS_TEXT,
   yAxis: AXIS_TEXT,
   legend: { itemStyle: { fontSize: 'var(--font-size-xs)' } },
-  tooltip: { style: { fontSize: 'var(--font-size-sm)' } },
+  // Looks like the page's other popovers. What's in it is laid out by utils/tooltipHtml.
+  tooltip: {
+    style: { fontSize: 'var(--font-size-sm)', color: 'var(--color-text)' },
+    backgroundColor: 'var(--color-surface)',
+    borderColor: 'var(--color-border)',
+    borderWidth: 1,
+    borderRadius: 6,
+    shadow: { offsetX: 0, offsetY: 4, opacity: 0.12, width: 8 },
+    // Quick enough to keep up with the pointer
+    animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 100 },
+  },
   accessibility: {
     // A landmark for the chart, rather than for each of its series as well
     landmarkVerbosity: 'one',

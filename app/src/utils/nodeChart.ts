@@ -1,9 +1,18 @@
 import type Highcharts from 'highcharts'
 import type { RecentData } from '../types'
 import type { AggregatePeriod } from '../hooks/useAggregates'
-import { DATETIME_LABEL_FORMATS, FIT_TO_CONTAINER, columnFillEvents, midnightPlotLines, withGaps } from './chart'
+import {
+  DATETIME_LABEL_FORMATS,
+  FIT_TO_CONTAINER,
+  columnFillEvents,
+  midnightPlotLines,
+  timeCrosshair,
+  withGaps,
+} from './chart'
 import type { ChartData } from './chart'
+import { PERCENT_UNIT } from './format'
 import { nzLocalMs } from './time'
+import type { TooltipRow } from './tooltipHtml'
 
 const identity = (value: number) => value
 
@@ -98,6 +107,7 @@ export function nodeChartOptions({
       type: 'datetime',
       dateTimeLabelFormats: DATETIME_LABEL_FORMATS,
       plotLines: isAggregate ? [] : midnightPlotLines(chartData.rows.map((row) => row.time)),
+      crosshair: timeCrosshair(columns),
     },
     yAxis,
     tooltip: {
@@ -151,12 +161,21 @@ interface TooltipRowContext {
   codes: string[]
   // Each code's price at the tooltip's time
   prices: Record<string, number | null> | undefined
+  // Whether it has a column of them (see hasPrices)
+  priced: boolean
   formatValue: (value: number) => string
-  // Name each row's series, when the tooltip lists more than one
-  showName: boolean
-  // A point's value, where it isn't the y it's charted at (e.g. a unit's
-  // generation, charted as its share)
+  // A point's value and its share of the total, where it's charted at its
+  // share (e.g. a unit's generation), for the column of shares
   valueFor?: (point: Highcharts.Point) => number
+}
+
+// The heading of a tooltip's column of prices
+export const PRICE_COLUMN = '$/MWh'
+
+// Whether a chart's tooltip has a column of prices: at every time if it has any,
+// rather than coming and going with them as the pointer moves
+export function hasPrices(prices: ReturnType<typeof pricesByTime>): boolean {
+  return [...prices.values()].some((entry) => Object.values(entry).some((price) => price != null))
 }
 
 // The code a point's series charts, or undefined for any other series
@@ -165,23 +184,23 @@ export function codeOf(point: Highcharts.Point, codes: string[]): string | undef
   return id !== undefined && codes.includes(id) ? id : undefined
 }
 
-// A point's row in a node chart's tooltip: its colour, its series' name, its
-// value (and `after` it, e.g. a generator's capacity) and its node's price
-export function tooltipRow(
+// A point's row in a node chart's tooltip: its colour, its series' name (or
+// `name`), its value, its share where that's what's charted, and its node's price
+export function nodeTooltipRow(
   point: Highcharts.Point,
-  { codes, prices, formatValue, showName, valueFor }: TooltipRowContext,
-  after = '',
-): string {
+  { codes, prices, priced, formatValue, valueFor }: TooltipRowContext,
+  name = point.series.name,
+): TooltipRow {
   const value = valueFor ? valueFor(point) : (point.y ?? 0)
-  const val = formatValue(value)
-  const formatted = value === 0 ? val : `<b>${val}</b>`
-  const code = codeOf(point, codes)
-  const price = code !== undefined && prices ? prices[code] : undefined
-  const priceStr = price != null ? `$${price.toFixed(2)}/MWh` : ''
-  return `<tr><td><span style="color:${point.color as string}">●</span> ${showName ? point.series.name : ''}</td><td>${formatted}${after}</td><td>${priceStr}</td></tr>`
-}
-
-// The tooltip's last row, totalling its points when it lists more than one
-export function tooltipTotalRow(total: number, formatValue: (value: number) => string, after = ''): string {
-  return `<tr><td></td></tr><tr><td>Total: <b>${formatValue(total)}${after}</td></tr>`
+  const price = prices?.[codeOf(point, codes) ?? '']
+  return {
+    name,
+    swatch: { colour: point.color as string },
+    idle: value === 0,
+    cells: [
+      formatValue(value),
+      ...(valueFor ? [point.y ? PERCENT_UNIT.format(point.y) : '0%'] : []),
+      ...(priced ? [price != null ? price.toFixed(2) : '–'] : []),
+    ],
+  }
 }

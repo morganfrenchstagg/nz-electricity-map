@@ -280,7 +280,7 @@ describe('distributedSolarEnergy', () => {
       until: nzLocalMs('2026-10-27T12:00:00'),
     })
     expect(solarPeriodNote(energy.get('2026-10-01'))).toBe(
-      "Today's embedded solar estimated up to 12:00 PM, from satellite readings",
+      "Today's embedded solar estimated up to 12:00 pm, from satellite readings",
     )
     expect(solarPeriodNote(energy.get('2026-04-01'))).toBeNull()
   })

@@ -46,12 +46,15 @@ import {
   dataInterval,
   midnightPlotLines,
   timeChartAccessibility,
+  timeCrosshair,
   tooltipTime,
   withGaps,
 } from '../utils/chart'
-import { energyUnit, formatMW, MW_UNIT, PERCENT_UNIT } from '../utils/format'
+import { columnFormat, energyUnit, MW_UNIT, PERCENT_UNIT } from '../utils/format'
 import type { DisplayUnit } from '../utils/format'
 import type { ChartSettings } from '../utils/chartSettings'
+import { tooltipHtml } from '../utils/tooltipHtml'
+import type { TooltipRow } from '../utils/tooltipHtml'
 import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { useLastUpdated } from '../hooks/useLastUpdated'
 import { useToolbarLayout } from '../hooks/useToolbarLayout'
@@ -145,8 +148,8 @@ function sameFuels(a: Set<string>, b: Set<string>): boolean {
 const NodePickerModal = lazy(() => import('./NodePickerModal'))
 const PipelineModal = lazy(() => import('./PipelineModal'))
 
-// Fuels the tooltip lists under one heading when two or more of them are in
-// it: the heading, its dot's fuel, whether it totals them, and what each
+// Fuels the tooltip lists under one row when two or more of them are in it:
+// the row's name, its swatch's fuel, whether it totals them, and what each
 // fuel's series (keyed by its name) is called under it, in order. A battery's
 // charging and discharging aren't totalled, as they're power going opposite ways.
 const TOOLTIP_GROUPS: { label: string; colourFuel: string; totals: boolean; parts: [string, string][] }[] = [
@@ -155,7 +158,7 @@ const TOOLTIP_GROUPS: { label: string; colourFuel: string; totals: boolean; part
     colourFuel: 'SOL',
     totals: true,
     parts: [
-      [fuelCodeLabel(DISTRIBUTED_SOLAR_FUEL_CODE), 'Embedded (estimate)'],
+      [fuelCodeLabel(DISTRIBUTED_SOLAR_FUEL_CODE), 'Embedded (est.)'],
       [fuelCodeLabel('SOL'), 'Grid-scale'],
     ],
   },
@@ -334,8 +337,9 @@ function demandOf(
 
 const DEMAND = 'Demand'
 const DEMAND_COLOUR = 'var(--color-reference)'
-// The tooltip's capacity or change column, set apart from the generation
-const MUTED_CELL = 'color:var(--color-text-muted);padding-left:var(--space-lg)'
+// Narrowest chart whose tooltip has room for a column of capacities, or the
+// percentages in its column of changes
+const FULL_TOOLTIP_FROM_PX = 360
 
 // The island's demand as a line over the chart. It isn't hovered itself;
 // the tooltip gives its value at the time hovered.
@@ -980,6 +984,7 @@ export default function GridOverviewPanel({
         type: 'datetime',
         dateTimeLabelFormats: DATETIME_LABEL_FORMATS,
         plotLines: isAggregate ? [] : midnightPlotLines(data.data.map((row) => row[0] as string)),
+        crosshair: timeCrosshair(columns),
       },
       yAxis: {
         title: { text: axisInGW ? 'GW' : (proportion ? PERCENT_UNIT : unit).label },
@@ -1021,8 +1026,7 @@ export default function GridOverviewPanel({
         formatter: function () {
           const points = this.points ?? []
           const x = this.x
-          const time = tooltipTime(x, aggregatePeriod)
-          const formatValue = unit.format
+          const roomy = this.series.chart.chartWidth >= FULL_TOOLTIP_FROM_PX
           // Each fuel of each point's series, with its generation. That's looked
           // up from the fuel's total, as the proportion chart's points are shares
           // of the total, and a combined series' point is its fuels' added up.
@@ -1059,51 +1063,60 @@ export default function GridOverviewPanel({
           // too, so the island's exports read as the part of its generation sent away.
           const total = fuelPoints.reduce((sum, p) => sum + Math.max(p.y, 0), 0)
 
-          // The columns after the generation: capacity, live and not compared;
-          // the share of the total; then, compared, the change since the earlier period
-          const capacityShown = !comparing && !isAggregate
-          const changeCell = (text: string | null, style = '') =>
-            comparing ? `<td style="${style}${MUTED_CELL}">${text ?? '–'}</td>` : ''
-          // A fuel's row: its generation, capacity, share of the total and
-          // change. A group's parts are indented, and not bold, to set its heading apart.
+          const inUnit = (value: number | null | undefined) => (value == null ? null : value / unit.size)
+          const totalBefore = pr === undefined ? null : inUnit(priorGeneration[pr])
+          const demandNow = inUnit(r === undefined ? null : shownDemand?.[r])
+          const demandBefore = inUnit(pr === undefined ? null : priorDemand?.[pr])
+          const renewableNow = r === undefined ? null : shares[r].percent
+          const renewableBefore = pr === undefined || !priorShares ? null : priorShares[pr].percent
+
+          // The columns after the generation: the share of the total; then the
+          // capacity, live and not compared, or the change since the earlier period
+          const capacityShown = !comparing && !isAggregate && roomy
+          const lastColumn = comparing ? ['Change'] : capacityShown ? ['Capacity'] : []
+          const lastCell = (change: string | null, capacity: string | null = null) =>
+            comparing ? [change ?? '–'] : capacityShown ? [capacity] : []
+          const formatValue = columnFormat([...fuelPoints.map((p) => p.y), total, demandNow ?? 0])
+          const formatCapacity = columnFormat(fuelPoints.map((p) => capacityAt(p.name, x)))
+          const change = (now: number | null, before: number | null) =>
+            now === null || before === null ? null : changeText(now, before, formatValue, roomy)
+
           const row = (
-            label: string,
+            name: string,
             colour: string,
             y: number,
-            cap: number,
+            capacity: number,
             before: number | null,
             indent = false,
-          ) => {
-            const bold = (text: string) => (indent ? text : `<b>${text}</b>`)
-            const val = formatValue(y)
-            const formatted = y === 0 ? val : bold(val)
-            const ratioOfTotal = total > 0 ? y / total : 0
-            const percentageStr =
-              ratioOfTotal !== 0 ? bold(`${(ratioOfTotal * 100).toFixed(1)}%`) : total > 0 ? '0%' : '–'
-            const capCell = capacityShown ? `<td style="${MUTED_CELL}">${cap > 0 ? formatMW(cap) : '–'}</td>` : ''
-            const labelStyle = indent ? ' style="padding-left:var(--space-lg)"' : ''
-            return (
-              `<tr><td${labelStyle}><span style="color:${colour}">●</span> ${label}</td><td> ${formatted}</td>${capCell}` +
-              `<td style="padding-left:var(--space-lg)">${percentageStr}</td>` +
-              `${changeCell(before !== null ? changeText(y, before, formatValue) : null)}</tr>`
-            )
-          }
+          ): TooltipRow => ({
+            name,
+            swatch: { colour },
+            indent,
+            idle: y === 0,
+            cells: [
+              formatValue(y),
+              total <= 0 ? '–' : y === 0 ? '0%' : PERCENT_UNIT.format((y / total) * 100).replace('-', '−'),
+              ...lastCell(change(y, before), capacity > 0 ? formatCapacity(capacity) : '–'),
+            ],
+          })
 
           // Under a wind or grid-scale solar row, what was curtailed, and its
           // share of what the fuel could have generated. Left out where none was.
-          const curtailedRow = (p: (typeof fuelPoints)[number]) => {
+          const curtailedRow = (p: (typeof fuelPoints)[number]): TooltipRow[] => {
             const curtailed = shownCurtailed?.find(({ fuel }) => fuelLabel(fuel, island) === p.name)
             const value = r === undefined || !curtailed ? null : curtailed.values[r]
-            if (!curtailed || value === null || value <= 0) return ''
+            if (!curtailed || value === null || value <= 0) return []
             const y = value / unit.size
             const potential = y + Math.max(p.y, 0)
-            const colour = fuelCodeColour(curtailed.fuel)
-            const rest = (capacityShown ? 1 : 0) + 1 + (comparing ? 1 : 0)
-            return (
-              `<tr style="color:var(--color-text-muted)"><td style="padding-left:var(--space-lg)">` +
-              `<span style="color:${colour}">○</span> Curtailed</td><td> ${formatValue(y)}</td>` +
-              `<td colspan="${rest}" style="padding-left:var(--space-lg)">${((y / potential) * 100).toFixed(1)}% of potential</td></tr>`
-            )
+            return [
+              {
+                name: 'Curtailed',
+                swatch: { colour: fuelCodeColour(curtailed.fuel), kind: 'outline' },
+                indent: true,
+                muted: true,
+                cells: [formatValue(y), `${((y / potential) * 100).toFixed(1)}% of potential`],
+              },
+            ]
           }
 
           // Each group's points, in its parts' order, where two or more are in the tooltip (see TOOLTIP_GROUPS)
@@ -1118,94 +1131,69 @@ export default function GridOverviewPanel({
             .filter(({ points }) => points.length > 1)
           const groupOf = (p: (typeof fuelPoints)[number]) =>
             groups.find(({ points }) => points.some((part) => part.p === p))
-          // A group's heading and parts take the place of the last of its points
-          // in the series' order. That puts Battery at the bottom, where charging is.
-          const rows = fuelPoints
-            .map((p) => {
-              const grouped = groupOf(p)
-              if (!grouped) return row(p.name, p.colour, p.y, capacityAt(p.name, x), p.before) + curtailedRow(p)
-              if (fuelPoints.filter((s) => groupOf(s) === grouped).pop() !== p) return ''
-              const { group, points: parts } = grouped
-              const colour = fuelCodeColour(group.colourFuel)
-              const partsBefore = parts.every(({ p }) => p.before === null)
-                ? null
-                : parts.reduce((sum, { p }) => sum + (p.before ?? 0), 0)
-              const heading = group.totals
-                ? row(
-                    group.label,
-                    colour,
-                    parts.reduce((sum, { p }) => sum + p.y, 0),
-                    parts.reduce((sum, { p }) => sum + capacityAt(p.name, x), 0),
-                    partsBefore,
-                  )
-                : `<tr><td><span style="color:${colour}">●</span> ${group.label}</td></tr>`
-              return (
-                heading +
-                parts
-                  .map(
-                    ({ p, label }) =>
-                      row(label, p.colour, p.y, capacityAt(p.name, x), p.before, true) + curtailedRow(p),
-                  )
-                  .join('')
-              )
-            })
-            .join('')
+          // A group's rows take the place of the last of its points in the
+          // series' order. That puts Battery at the bottom, where charging is.
+          const rows = fuelPoints.flatMap((p) => {
+            const grouped = groupOf(p)
+            if (!grouped) return [row(p.name, p.colour, p.y, capacityAt(p.name, x), p.before), ...curtailedRow(p)]
+            if (fuelPoints.filter((s) => groupOf(s) === grouped).pop() !== p) return []
+            const { group, points: parts } = grouped
+            const partsBefore = parts.every(({ p }) => p.before === null)
+              ? null
+              : parts.reduce((sum, { p }) => sum + (p.before ?? 0), 0)
+            const colour = fuelCodeColour(group.colourFuel)
+            const heading = group.totals
+              ? row(
+                  group.label,
+                  colour,
+                  parts.reduce((sum, { p }) => sum + p.y, 0),
+                  parts.reduce((sum, { p }) => sum + capacityAt(p.name, x), 0),
+                  partsBefore,
+                )
+              : { name: group.label, swatch: { colour }, idle: parts.every(({ p }) => p.y === 0), cells: [] }
+            return [
+              heading,
+              ...parts.flatMap(({ p, label }) => [
+                row(label, p.colour, p.y, capacityAt(p.name, x), p.before, true),
+                ...curtailedRow(p),
+              ]),
+            ]
+          })
 
-          const prices = refPricingByMs.get(this.x)
-          const priceParts = [
-            prices?.ota != null ? `Ōtāhuhu price: <b>$${prices.ota.toFixed(2)}/MWh</b>` : null,
-            prices?.ben != null ? `Benmore price: <b>$${prices.ben.toFixed(2)}/MWh</b>` : null,
-          ].filter(Boolean)
-          const priceRow = priceParts.length > 0 ? `<br/><span>${priceParts.join('<br/>')}</span>` : ''
-          // What's compared to, named once at the top, the changes since in its column
-          const priorTime = pr === undefined ? null : tooltipTime(priorMs[pr], aggregatePeriod)
-          const heading = comparing
-            ? `<b>${time}</b> <span style="color:var(--color-text-muted)">compared to ${priorTime ?? prior?.period.label ?? ''}</span>`
-            : ''
-          const header =
-            `<tr><th>${comparing ? '' : time}</th><th>Generation</th>` +
-            (capacityShown ? '<th style="padding-left:var(--space-lg)">Capacity</th>' : '') +
-            '<th style="padding-left:var(--space-lg)">% of total gen</th>' +
-            (comparing ? '<th style="padding-left:var(--space-lg)">Change</th>' : '') +
-            '</tr>'
           // The total, the island's demand and its renewable share, below the
           // fuels, each with its change since the earlier period
-          const summaryRow = (label: string, value: string, change: string | null, first = false) => {
-            const gap = first ? 'padding-top:var(--space-sm);' : ''
-            return (
-              `<tr><td style="${gap}">${label}</td><td style="${gap}"><b>${value}</b></td>` +
-              `${capacityShown ? '<td></td>' : ''}<td></td>${changeCell(change, gap)}</tr>`
-            )
+          const summary: TooltipRow[] = [
+            { name: 'Total', cells: [formatValue(total), null, ...lastCell(change(total, totalBefore))] },
+          ]
+          if (demandNow !== null) {
+            summary.push({
+              name: DEMAND,
+              cells: [formatValue(demandNow), null, ...lastCell(change(demandNow, demandBefore))],
+            })
           }
-          const totalBefore = pr === undefined ? null : priorGeneration[pr] / unit.size
-          const inUnit = (value: number | null | undefined) => (value == null ? null : value / unit.size)
-          const demandNow = inUnit(r === undefined ? null : shownDemand?.[r])
-          const demandBefore = inUnit(pr === undefined ? null : priorDemand?.[pr])
-          const renewableNow = r === undefined ? null : shares[r].percent
-          const renewableBefore = pr === undefined || !priorShares ? null : priorShares[pr].percent
-          const summary =
-            summaryRow(
-              'Total',
-              formatValue(total),
-              totalBefore === null ? null : changeText(total, totalBefore, formatValue),
-              true,
-            ) +
-            (demandNow === null
-              ? ''
-              : summaryRow(
-                  DEMAND,
-                  formatValue(demandNow),
-                  demandBefore === null ? null : changeText(demandNow, demandBefore, formatValue),
-                )) +
-            (renewableNow === null
-              ? ''
-              : summaryRow(
-                  'Renewable',
-                  formatRenewablePercent(renewableNow),
-                  renewableBefore === null ? null : pointsChange(renewableNow, renewableBefore, 0, '%'),
-                ))
-          // Kept to one line a row, as the longer labels would otherwise wrap the table on a narrow panel
-          return `${heading}<table style="white-space:nowrap">${header}${rows}${summary}</table>${priceRow}`
+          if (renewableNow !== null) {
+            const pointsSince = renewableBefore === null ? null : pointsChange(renewableNow, renewableBefore)
+            summary.push({
+              name: 'Renewable',
+              cells: [null, formatRenewablePercent(renewableNow, 1), ...lastCell(pointsSince)],
+            })
+          }
+
+          const prices = refPricingByMs.get(x)
+          const priceRow = (name: string, price: number | null | undefined): TooltipRow[] =>
+            price == null ? [] : [{ name, cells: [`$${price.toFixed(2)}/MWh`] }]
+          // What's compared to, named once at the top, the changes since in its column
+          const priorTime = pr === undefined ? null : tooltipTime(priorMs[pr], aggregatePeriod)
+          return tooltipHtml({
+            title: tooltipTime(x, aggregatePeriod),
+            subtitle: comparing ? `compared to ${priorTime ?? prior?.period.label ?? ''}` : undefined,
+            columns: [unit.label, 'Share', ...lastColumn],
+            sections: [
+              { rows },
+              { rows: summary },
+              { rows: [...priceRow('Ōtāhuhu price', prices?.ota), ...priceRow('Benmore price', prices?.ben)] },
+            ],
+          })
         },
       },
       // Each in its place, which is the order they stack in. The fuels are

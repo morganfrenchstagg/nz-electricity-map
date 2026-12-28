@@ -3,7 +3,7 @@ import type Highcharts from 'highcharts'
 import type { RecentData, SubstationNode, Unit } from '../types'
 import { useDefinitions } from '../hooks/useDefinitions'
 import { useCodeSelection, useNodeData, usePriorNodeData } from '../hooks/useNodeData'
-import { alignPrior, priorDescription, priorLine, priorTooltip } from '../utils/compareChart'
+import { alignPrior, priorDescription, priorLine, priorSection } from '../utils/compareChart'
 import { CompareLegend } from './CompareMenu'
 import {
   chartKind,
@@ -23,7 +23,8 @@ import {
   unitOfCode,
 } from '../utils/chart'
 import type { ChartData } from '../utils/chart'
-import { codeOf, nodeChartOptions, pricesByTime, tooltipRow, tooltipTotalRow } from '../utils/nodeChart'
+import { codeOf, nodeChartOptions, nodeTooltipRow, PRICE_COLUMN, pricesByTime, hasPrices } from '../utils/nodeChart'
+import { tooltipHtml } from '../utils/tooltipHtml'
 import { DISTRIBUTED_SOLAR_FUEL_CODE, fuelCodeColour, fuelCodeLabel, fuelColour, voltageColour } from '../utils/colours'
 import {
   distributedSolarAt,
@@ -32,7 +33,7 @@ import {
   solarPeriodNote,
   solarSoFar,
 } from '../utils/distributedSolar'
-import { energyUnit, MW_UNIT } from '../utils/format'
+import { columnFormat, energyUnit, MW_UNIT } from '../utils/format'
 import type { DisplayUnit } from '../utils/format'
 import { nzLocalMs, nzNowMs, todayNZ } from '../utils/time'
 import { unitLabel } from '../utils/generators'
@@ -371,6 +372,7 @@ export default function SubstationPanel({
     if (!chartData) return null
 
     const prices = pricesByTime(isAggregate ? null : recentData, chartData.codes)
+    const priced = hasPrices(prices)
 
     // Aggregate totals are MWh, charted in GWh unless the lines stay low
     const totals = hasTotal ? totalLoads(chartData) : []
@@ -450,60 +452,47 @@ export default function SubstationPanel({
       },
       tooltipFormatter: function () {
         const points = (this.points ?? []).filter((p) => !EXTRA_SERIES.includes(p.series.name))
-        const formatValue = unit.format
-        const context = {
-          codes: chartData.codes,
-          prices: prices.get(this.x),
-          formatValue,
-          showName: points.length > 1,
-        }
-        const row = (p: Highcharts.Point) => tooltipRow(p, context)
-
-        // Buses on top, then generators below a heading
         const isGenerator = (p: Highcharts.Point) => isGeneratorCode(codeOf(p, chartData.codes) ?? '')
-        const genPoints = points.filter(isGenerator)
-        let rows = points
-          .filter((p) => !isGenerator(p))
-          .map(row)
-          .join('')
-        if (genPoints.length > 0) {
-          rows +=
-            `<tr><td colspan="3" class="eyebrow" style="padding-top:var(--space-sm)">Generation</td></tr>` +
-            genPoints.map(row).join('')
-        }
-        if (points.length > 1) {
-          rows += tooltipTotalRow(
-            points.reduce((sum, p) => sum + (p.y ?? 0), 0),
-            formatValue,
-          )
-        }
+        const buses = points.filter((p) => !isGenerator(p))
         // The estimate isn't part of the substation's load, so it's listed after the total
         const solarPoints = (this.points ?? []).filter(
           (p) => p.series.name === SOLAR || p.series.name === DEMAND_WITH_SOLAR,
         )
-        if (solarPoints.length > 0) {
-          rows +=
-            `<tr><td colspan="3" class="eyebrow" style="padding-top:var(--space-sm)">Estimate</td></tr>` +
-            solarPoints.map((p) => tooltipRow(p, { ...context, showName: true })).join('')
-          const note = solarPeriodNote(solarEstimate?.periods[solarPoints[0].index])
-          if (note) rows += `<tr><td colspan="3" style="color:var(--color-text-muted)">${note}</td></tr>`
-        }
+        const total = points.reduce((sum, p) => sum + (p.y ?? 0), 0)
+        // A bus on its own is the panel's title, so it isn't named again
+        const onlyName = points.length === 1 && buses.length === 1 ? 'Load' : undefined
         // The earlier period's values at the same time, and how they've changed
         const r = rowByMs.get(this.x)
         const p = aligned?.indexAt(this.x)
-        const earlier = priorTooltip(
-          p === undefined ? undefined : priorMs[p],
-          twins.map((twin) => ({
-            name: twin.name,
-            colour: twin.colour,
-            before: p === undefined ? null : twin.before[p] / unit.size,
-            now: r === undefined ? null : twin.now[r] / unit.size,
-          })),
-          formatValue,
-          aggregatePeriod,
-          context.showName,
-        )
-        return `<b>${tooltipTime(this.x, aggregatePeriod)}</b><br/><table>${rows}</table>${earlier}`
+        const earlier = twins.map((twin) => ({
+          name: (twins.length === 1 && onlyName) || twin.name,
+          colour: twin.colour,
+          before: p === undefined ? null : twin.before[p] / unit.size,
+          now: r === undefined ? null : twin.now[r] / unit.size,
+        }))
+        const formatValue = columnFormat([
+          total,
+          ...[...points, ...solarPoints].map((point) => point.y ?? 0),
+          ...earlier.map(({ before }) => before ?? 0),
+        ])
+        const context = { codes: chartData.codes, prices: prices.get(this.x), priced, formatValue }
+        return tooltipHtml({
+          title: tooltipTime(this.x, aggregatePeriod),
+          columns: [unit.label, ...(priced ? [PRICE_COLUMN] : [])],
+          sections: [
+            { rows: buses.map((point) => nodeTooltipRow(point, context, onlyName)) },
+            { heading: 'Generation', rows: points.filter(isGenerator).map((point) => nodeTooltipRow(point, context)) },
+            {
+              rows: points.length > 1 ? [{ name: TOTAL, cells: [formatValue(total), ...(priced ? [null] : [])] }] : [],
+            },
+            {
+              heading: 'Estimate',
+              rows: solarPoints.map((point) => nodeTooltipRow(point, context)),
+              note: solarPoints.length > 0 ? solarPeriodNote(solarEstimate?.periods[solarPoints[0].index]) : null,
+            },
+            priorSection(p === undefined ? undefined : priorMs[p], earlier, formatValue, aggregatePeriod),
+          ],
+        })
       },
       accessibility: timeChartAccessibility(
         `${title} load`,
